@@ -45,3 +45,16 @@
 .brush-dot.soft::before{background:radial-gradient(circle,#395649,transparent 72%);width:15px;height:15px}
 .brush-texture img{display:block;width:100%;height:100%;object-fit:contain;border-radius:3px}
 .brush-empty{grid-column:1/-1;margin:5px 0;color:#617168;font-size:11px;line-height:1.5}
+
+/* Keep iPad touch gestures on the canvas instead of invoking text selection or callouts. */
+.canvas-stage,
+.canvas-stage * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.canvas-stage {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
