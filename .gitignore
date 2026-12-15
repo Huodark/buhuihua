@@ -1,0 +1,3 @@
+# Reference source and generated distribution bundles are kept outside Git.
+_references/
+release/
