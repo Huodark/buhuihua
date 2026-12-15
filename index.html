@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#f5f5f2"><title>墨屿 · 绘画工作台</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="墨屿首页"><span class="brand-mark">墨</span><span>墨屿</span><small>绘画工作台</small></a>
+    <nav class="menu" aria-label="文件菜单">
+      <button data-action="new">新建</button><button data-action="open">打开</button><button data-action="save">保存工程</button><button data-action="export">导出</button>
+      <i></i><button data-action="undo" title="撤销">↶</button><button data-action="redo" title="重做">↷</button><span class="save-state">● 已自动保存</span>
+    </nav>
+    <div class="top-actions"><button class="icon-btn mobile-panel-toggle" data-action="panel" aria-label="打开参数面板">☷</button><button class="icon-btn" data-action="help" aria-label="帮助">?</button><button class="avatar">L</button></div>
+  </header>
+  <section class="tool-options">
+    <div class="active-tool"><span class="tool-glyph" id="activeGlyph">✎</span><div><strong id="activeName">画笔</strong><small id="activeToolStatus">连接绘画设备后显示压感状态</small></div></div>
+    <div class="option-group size-control"><span>大小</span><input id="sizeRange" type="range" min="1" max="200" value="18"><output id="sizeValue">18 px</output></div>
+    <div class="option-group smooth-control"><span>平滑</span><input id="smoothRange" type="range" min="0" max="100" value="30"><output id="smoothValue">30%</output></div>
+    <button class="option-toggle" id="symmetryBtn"><span class="sym-icon">⟷</span><span>对称</span><b></b></button>
+    <div class="option-group" id="liquifyMode" style="display:none"><span>液化</span><select id="liquifyModeSelect"><option value="push">推</option><option value="pull">拉伸</option><option value="compress">压缩</option></select></div><div class="option-group blur-control"><span>高斯模糊</span><input id="blurRange" type="range" min="0" max="30" value="0"><output id="blurValue">0 px</output></div>
+    <div class="zoom-tools"><button data-action="zoom-out">−</button><span id="zoomValue">100%</span><button data-action="zoom-in">+</button></div>
+  </section>
+  <main class="workspace">
+    <aside class="left-rail" aria-label="绘画工具">
+      <div class="tool-stack">
+        <button class="tool active" data-tool="brush" title="画笔"><span>✎</span><small>画笔</small></button>
+        <button class="tool" data-tool="eraser" title="橡皮"><span>◩</span><small>橡皮</small></button>
+        <button class="tool" data-tool="eyedropper" title="取色器"><span>⌖</span><small>取色</small></button>
+        <button class="tool" data-tool="liquify" title="液化"><span>〰</span><small>液化</small></button>
+        <button class="tool" data-tool="fill" title="油漆桶"><span>▱</span><small>填色</small></button>
+        <button class="tool" data-tool="smudge" title="涂抹"><span>◌</span><small>涂抹</small></button>
+        <button class="tool" data-tool="ellipse" title="椭圆"><span>◯</span><small>椭圆</small></button>
+        <button class="tool" data-tool="move" title="移动图层"><span>✥</span><small>移动</small></button>
+      </div>
+      <div class="rail-bottom"><button class="tool" data-tool="crop" title="裁剪"><span>⌗</span><small>裁剪</small></button><button class="tool" data-tool="hand" title="平移画布"><span>✋</span><small>平移</small></button></div>
+    </aside>
+    <section class="canvas-stage" id="stage">
+      <div class="canvas-wrap" id="canvasWrap"><div id="canvasStack" class="canvas-stack"></div></div>
+      <div class="stage-hint">触控笔绘画 · 双指缩放与平移</div>
+      <div class="symmetry-guide" id="symmetryGuide"></div>
+      <div class="floating-tools"><button data-action="fit">适合屏幕</button><span>⌘/Ctrl Z 可撤销</span></div>
+    </section>
+    <aside class="right-panel">
+      <section class="panel-section palette-section">
+        <div class="section-heading"><div><span class="eyebrow">COLOR STUDIO</span><h2>调色盘</h2></div><button class="dots" aria-label="更多调色选项">···</button></div>
+        <div class="color-preview"><span id="currentSwatch"></span><div><b id="colorHex">#303934</b><small>前景色</small></div><button id="swapColor" title="交换前景与背景">⇄</button></div>
+        <canvas id="colorSquare" width="240" height="150" aria-label="选择饱和度和明度"></canvas>
+        <input id="hueRange" class="hue-range" type="range" min="0" max="360" value="155" aria-label="色相">
+        <div class="palette-footer"><span>经典色盘</span><button id="randomColor">随机取色　✦</button></div>
+        <div class="swatches" id="swatches"></div>
+      </section>
+      <section class="panel-section brush-section">
+        <div class="section-heading compact"><div><span class="eyebrow">BRUSH SETTINGS</span><h2>笔刷参数</h2></div><button class="text-button" id="brushImport">＋ 导入</button></div>
+        <div class="brush-preview-row"><span class="brush-preview" id="brushPreview">●</span><div><b id="brushName">柔边圆笔</b><small id="brushDetails">正在载入笔刷…</small></div></div>
+        <div class="brush-slider"><div><span>笔刷大小</span><b id="panelSize">18 px</b></div><input id="panelSizeRange" type="range" min="1" max="200" value="18"></div>
+        <div class="brush-slider"><div><span>不透明度</span><b id="opacityValue">100%</b></div><input id="opacityRange" type="range" min="1" max="100" value="100"></div>
+        <div class="brush-slider"><div><span>笔触平滑</span><b id="panelSmooth">30%</b></div><input id="panelSmoothRange" type="range" min="0" max="100" value="30"></div>
+        <div class="brush-tabs" aria-label="笔刷来源">
+          <button type="button" data-brush-source="photoshop" aria-pressed="true">Photoshop</button>
+          <button type="button" data-brush-source="sai" aria-pressed="false">SAI</button>
+          <button type="button" data-brush-source="custom" aria-pressed="false">自定义</button>
+        </div>
+        <div class="brush-library" id="brushList" aria-label="笔刷列表"></div>
+      </section>
+      <section class="panel-section layers-section">
+        <div class="section-heading compact"><div><span class="eyebrow">CANVAS STACK</span><h2>图层</h2></div><div class="layer-actions"><button id="addGroup" title="新建图层组">▣</button><button id="addLayer" title="新建图层">＋</button></div></div>
+        <p class="layer-mode-hint">点图层右侧的模式标记（如 N），调整混合模式和不透明度。</p>
+        <div id="layerList" class="layer-list"></div>
+        <div class="layer-flags"><button id="alphaLock">◧ Alpha 锁定</button><button id="referenceToggle">◎ 设为参考</button><button id="clippingToggle">⌁ 剪辑蒙版</button></div>
+        <div class="layer-footer"><button id="duplicateLayer">▢ 复制</button><button id="deleteLayer">⌫ 删除</button></div>
+      </section>
+    </aside>
+  </main>
+  <input type="file" id="fileInput" accept="image/*,.psd,.moyu,.json,.abr,.saiagrp,.saiaset" hidden multiple>
+  <input type="file" id="brushInput" accept=".abr,.bmp,.png,.jpg,.jpeg" hidden multiple>
+  <div class="toast" id="toast"></div>
+  <dialog id="newDialog"><form method="dialog"><button class="close-dialog" value="cancel">×</button><span class="eyebrow">NEW CANVAS</span><h2>开启一张新画布</h2><p>设置画布尺寸，随时可以继续调整。</p><label>画布名称<input id="docNameInput" value="未命名作品"></label><div class="dimension-row"><label>宽度（px）<input id="widthInput" type="number" min="64" max="8192" value="1600"></label><label>高度（px）<input id="heightInput" type="number" min="64" max="8192" value="1100"></label></div><div class="presets"><button type="button" data-size="1200,1200">方形</button><button type="button" data-size="1920,1080">横屏</button><button type="button" data-size="1080,1920">竖屏</button></div><button class="primary-btn" id="createCanvas" value="default">创建画布</button></form></dialog>
+  <dialog id="exportDialog"><form method="dialog"><button class="close-dialog" value="cancel">×</button><span class="eyebrow">EXPORT ARTWORK</span><h2>导出作品</h2><p>选择适合的文件格式。</p><div class="export-options"><button type="button" data-export="png"><b>PNG</b><small>透明背景与高清画质</small><span>下载 →</span></button><button type="button" data-export="jpg"><b>JPG</b><small>适合分享与打印预览</small><span>下载 →</span></button></div></form></dialog>
+  <dialog id="layerBlendDialog" class="blend-dialog" aria-labelledby="layerBlendTitle">
+    <header class="blend-header">
+      <div><h2 id="layerBlendTitle">图层混合</h2><p id="blendLayerName"></p></div>
+      <button type="button" id="closeBlend" aria-label="关闭图层混合">完成</button>
+    </header>
+    <div class="blend-opacity">
+      <label for="layerOpacity">图层不透明度</label><output id="layerOpacityValue" for="layerOpacity">100%</output>
+      <input id="layerOpacity" type="range" min="0" max="100" value="100">
+    </div>
+    <div id="blendOptions" class="blend-options" aria-label="选择图层混合模式"></div>
+  </dialog>
+  <script src="./vendor/ag-psd.bundle.js"></script><script src="./layer-blend.js"></script><script src="./brush-library.js"></script><script src="./app.js"></script>
+</div></body></html>
