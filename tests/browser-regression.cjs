@@ -109,6 +109,50 @@ const server = http.createServer((req,res) => {
       await selectBrush(hard);syncSize(18);state.opacity=1;syncSmooth(0);
     `);
     console.log('PASS independent tool settings and delayed texture loading');
+    const rapid=await evaluate(`(()=>{
+      newCanvas();syncSize(12);syncSmooth(30);state.opacity=1;
+      const ctx=state.layers[state.selected].canvas.getContext('2d');
+      const marks=[];
+      for(let row=0;row<6;row++)for(let col=0;col<30;col++){
+        const x=40+col*48,y=40+row*80;
+        pen('pointerdown',77,x,y,.65);
+        pen('pointermove',77,x+12,y+6,.75,{button:-1});
+        pen('pointerup',77,x+24,y+12,0);
+        marks.push([x,y]);
+      }
+      const pixels=ctx.getImageData(0,0,state.w,state.h).data;
+      const visible=marks.filter(([x,y])=>pixels[(y*state.w+x)*4+3]>0).length;
+      testAssert(visible===marks.length,'Every rapid contact visible with same pointer ID');
+      testAssert(strokeBytes>0&&strokeBytes<12*1024*1024,'Short strokes have bounded pixel backup');
+      const retained=strokeBytes;
+      testAssert(state.history.length===35,'Recent short strokes preserved');
+      const canvas=ctx.canvas, r=canvas.getBoundingClientRect();
+      const move=(x,y,pressure,buttons)=>canvas.dispatchEvent(new PointerEvent('pointermove',{
+        bubbles:true,cancelable:true,pointerType:'pen',pointerId:78,button:-1,buttons,pressure,
+        clientX:r.left+x*r.width/state.w,clientY:r.top+y*r.height/state.h
+      }));
+      move(80,730,0,0);move(90,730,.6,2);
+      testAssert(!state.drawing,'Hover and barrel button ignored');
+      $('#brushName').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'pen',pointerId:78}));
+      move(100,730,.7,1);testAssert(!state.drawing,'Control drag ignored');
+      pen('pointerup',78,100,730,0);
+      move(120,730,.7,1);testAssert(alphaAt(120,730)>0,'Contact movement recovers missing down');
+      move(250,730,0,0);
+      testAssert(!state.drawing&&alphaAt(200,730)===0,'Hover ends missed up without drawing a tail');
+      move(320,730,.6,1);
+      pen('pointerup',78,330,730,0);
+      testAssert(alphaAt(320,730)>0&&alphaAt(200,730)===0,'Recovered contacts stay separate');
+      syncSmooth(0);state.symmetry=true;
+      const original=canvas.toDataURL();
+      pen('pointerdown',79,12,760,.9);pen('pointermove',79,420,900,.9);pen('pointerup',79,620,1040,0);
+      const drawn=canvas.toDataURL();state.symmetry=false;
+      testAssert(alphaAt(12,760)>0&&alphaAt(1588,760)>0,'Both sides drawn');
+      undo();testAssert(canvas.toDataURL()===original,'Undo restores every crossed and mirrored tile');
+      redo();testAssert(canvas.toDataURL()===drawn,'Redo restores every crossed and mirrored tile');
+      newCanvas(512,512);testAssert(strokeBytes===0,'New document frees stroke backups');
+      return {visible,retainedMiB:retained/1048576};
+    })()`);
+    console.log('PASS default canvas rapid strokes, pen recovery and mirrored history',rapid);
     const timing=await evaluate(`(()=>{
       newCanvas(512,512);chooseColor('#101010');
       const start=performance.now();
@@ -119,7 +163,7 @@ const server = http.createServer((req,res) => {
         pen('pointerup',100+i,x+12,y+4,0);
       }
       testAssert(state.history.length===30,'One undo entry per stroke');
-      testAssert(state.history.every(e=>e.pixels),'Stroke undo uses one-layer canvas snapshots');
+      testAssert(state.history.every(e=>e.pixels),'Stroke undo saves pixel patches');
       undo();testAssert(alphaAt(431,175)===0,'Undo removes last stroke');
       redo();testAssert(alphaAt(431,175)>0,'Redo restores last stroke');
       $('#addLayer').click();undo();testAssert(state.layers.length===2,'Structural undo after pixel history');
