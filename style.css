@@ -80,3 +80,6 @@
   -webkit-user-select: none;
   user-select: none;
 }
+@media(max-width:760px) {
+  .brand > span:not(.brand-mark) { font-size: 13px; }
+}
