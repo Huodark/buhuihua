@@ -53,11 +53,12 @@
         <div class="swatches" id="swatches"></div>
       </section>
       <section class="panel-section brush-section">
-        <div class="section-heading compact"><div><span class="eyebrow">BRUSH SETTINGS</span><h2>笔刷参数</h2></div><button class="text-button" id="brushImport">＋ 导入</button></div>
+        <div class="section-heading compact"><div><span class="eyebrow">BRUSH SETTINGS</span><h2 id="brushSettingsTitle">笔刷参数</h2></div><button class="text-button" id="brushImport">＋ 导入</button></div>
         <div class="brush-preview-row"><span class="brush-preview" id="brushPreview">●</span><div><b id="brushName">柔边圆笔</b><small id="brushDetails">正在载入笔刷…</small></div></div>
         <div class="brush-slider"><div><span>笔刷大小</span><b id="panelSize">18 px</b></div><input id="panelSizeRange" type="range" min="1" max="200" value="18"></div>
         <div class="brush-slider"><div><span>不透明度</span><b id="opacityValue">100%</b></div><input id="opacityRange" type="range" min="1" max="100" value="100"></div>
         <div class="brush-slider"><div><span>笔触平滑</span><b id="panelSmooth">30%</b></div><input id="panelSmoothRange" type="range" min="0" max="100" value="30"></div>
+        <label class="cursor-setting" for="showCursor"><span>显示画布光标</span><input id="showCursor" type="checkbox" checked></label>
         <div class="brush-tabs" aria-label="笔刷来源">
           <button type="button" data-brush-source="photoshop" aria-pressed="true">Photoshop</button>
           <button type="button" data-brush-source="sai" aria-pressed="false">SAI</button>

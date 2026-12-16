@@ -67,7 +67,10 @@ function brushImage(src) {
 }
 
 async function selectBrush(preset, resetSize=true) {
+  const owner=state.settingsTool,source=brushSource;
   const request = selectBrush.request = Symbol();
+  selectBrush.requests ||= {};
+  selectBrush.requests[owner]=request;
   try {
     if (preset.src && !preset.tip) {
       const img = await brushImage(preset.src);
@@ -77,20 +80,19 @@ async function selectBrush(preset, resetSize=true) {
       mask.getContext('2d').drawImage(img,0,0);
       preset.tip = mask;
     }
-    if (request !== selectBrush.request) return;
-    state.brushPreset = preset;
-    state.brushTip = preset.tip || null;
-    state.brushHardness = preset.hardness;
-    state.brushName = preset.name;
-    $('#brushName').textContent = preset.name;
-    $('#brushPreview').textContent = preset.src || preset.tip ? '✦' : preset.hardness >= .9 ? '●' : '◉';
-    const dynamics = [preset.pressureSize && '大小', preset.pressureOpacity && '不透明度', preset.pressureFlow && '流量'].filter(Boolean);
-    $('#brushDetails').textContent = dynamics.length ? `压感：${dynamics.join('、')}` : '固定笔尖';
-    if (resetSize && preset.size) syncSize(clampBrush(preset.size, 1, +$('#sizeRange').max));
-    for (const item of $$('#brushList button')) item.setAttribute('aria-pressed', item.brushPreset === preset);
+    if (request !== selectBrush.requests[owner]) return;
+    const settings={...(state.toolSettings[owner]||state.toolSettings[state.settingsTool]),
+      brushPreset:preset,brushTip:preset.tip||null,brushHardness:preset.hardness,
+      brushName:preset.name,source};
+    if(resetSize&&preset.size)settings.size=clampBrush(preset.size,1,+$('#sizeRange').max);
+    state.toolSettings[owner]=settings;
+    if(owner===state.settingsTool){
+      for(const key of toolSettingKeys)state[key]=settings[key];
+      brushSource=source;updateBrushControls();rememberToolSettings();
+    }
   } catch (err) {
     console.error(err);
-    if (request === selectBrush.request) toast('这张笔尖图无法载入');
+    if (request === selectBrush.requests[owner] && owner === state.settingsTool) toast('这张笔尖图无法载入');
   }
 }
 

@@ -83,3 +83,9 @@
 @media(max-width:760px) {
   .brand > span:not(.brand-mark) { font-size: 13px; }
 }
+
+/* Keep the palette color surface rectangular, including its four exact corner colors. */
+#colorSquare { border:0; border-radius:0; }
+.cursor-setting { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:36px; margin-top:8px; color:#617168; font-size:11px; cursor:pointer; }
+.cursor-setting input { width:18px; height:18px; accent-color:#5d8167; cursor:pointer; }
+.hide-canvas-cursor, .hide-canvas-cursor .canvas-wrap, .hide-canvas-cursor .canvas-stack, .hide-canvas-cursor .layer-canvas { cursor:none !important; }

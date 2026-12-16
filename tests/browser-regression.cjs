@@ -1,0 +1,212 @@
+// Run with `node tests/browser-regression.cjs`. Uses a local Chromium/Edge installation.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const http = require('node:http');
+const {spawn} = require('node:child_process');
+const root = path.resolve(__dirname, '..');
+const browserPath = process.env.BROWSER_PATH || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const server = http.createServer((req,res) => {
+  const file=path.resolve(root,'.'+decodeURIComponent(req.url.split('?')[0]==='/'?'/index.html':req.url.split('?')[0]));
+  if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return}
+  const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.bmp':'image/bmp'};
+  fs.readFile(file,(err,bytes)=>{res.writeHead(err?404:200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(err?'Missing':bytes)});
+});
+(async()=>{
+  assert.ok(fs.existsSync(browserPath),'Set BROWSER_PATH to a Chromium or Edge executable');
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'sai-mini-browser-'));
+  const browser=spawn(browserPath,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'],{windowsHide:true,stdio:'ignore'});
+  let ws;
+  try {
+    let port;
+    for(let n=0;n<100;n++){
+      try{port=+fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];break}catch{await delay(100)}
+    }
+    assert.ok(port,'Browser debugging port available');
+    const pages=await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);
+    await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject});
+    let id=0;const pending=new Map(),errors=[];
+    ws.onmessage=({data})=>{
+      const event=JSON.parse(data);
+      if(event.id){const callback=pending.get(event.id);pending.delete(event.id);event.error?callback.reject(new Error(JSON.stringify(event.error))):callback.resolve(event.result)}
+      if(event.method==='Runtime.exceptionThrown')errors.push(event.params.exceptionDetails);
+    };
+    const command=(method,params={})=>new Promise((resolve,reject)=>{const request=++id;pending.set(request,{resolve,reject});ws.send(JSON.stringify({id:request,method,params}))});
+    const evaluate=async expression=>{
+      if(expression.includes("\n")&&!expression.trim().startsWith("(()")) expression=`(async()=>{${expression}})()`;
+      const result=await command('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+      if(result.exceptionDetails)throw new Error(JSON.stringify(result.exceptionDetails));
+      return result.result.value;
+    };
+    await command('Runtime.enable');
+    await command('Page.enable');
+    await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    await command('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
+    for(let n=0;n<100;n++){if(await evaluate('typeof state!=="undefined" && !!state.brushPreset'))break;await delay(100)}
+    assert.equal(await evaluate('!!state.brushPreset'),true,'Bundled Photoshop brush loaded');
+    console.log('PASS page startup and bundled brushes');
+    await evaluate(`window.testAssert=(condition,message)=>{if(!condition)throw new Error(message)};
+      window.pen=(type,id,x,y,pressure=.6,extras={})=>{
+        const r=$('#canvasWrap').getBoundingClientRect(),z=+$('#canvasWrap').dataset.scale;
+        const e=new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'pen',pointerId:id,
+          clientX:r.left+x*z,clientY:r.top+y*z,pressure,button:0,buttons:type==='pointerup'?0:1,...extras});
+        $('#stage').dispatchEvent(e);
+      };
+      window.alphaAt=(x,y)=>state.layers[state.selected].canvas.getContext('2d').getImageData(x,y,1,1).data[3];
+    `);
+    await evaluate(`
+      state.hue=0;setColor();
+      const c=$('#colorSquare'),r=c.getBoundingClientRect(),left=r.left,top=r.top,w=r.width,h=r.height;
+      updateColorAt({clientX:left+w+100,clientY:top+h/2});
+      testAssert(state.color==='#800000','Right overflow clamps to red with half value');
+      updateColorAt({clientX:left+w/2,clientY:top-100});
+      testAssert(state.color==='#ff8080','Top overflow preserves saturation and sets value to one');
+      updateColorAt({clientX:left-100,clientY:top+h/2});
+      testAssert(state.color==='#808080','Left overflow selects grayscale edge');
+      updateColorAt({clientX:left+w/2,clientY:top+h+100});
+      testAssert(state.color==='#000000','Bottom overflow selects black');
+      for(const h of [0,60,120,180,240,300]){
+        state.hue=h;state.sat=.7;state.val=.6;setColor();
+        const image=drawSquare.image;
+        const x=97,y=62,pixel=[...image.data.slice((y*c.width+x)*4,(y*c.width+x)*4+3)];
+        const hi=Math.round(255*(1-y/(c.height-1))),lo=Math.round(255*(1-y/(c.height-1))*(1-x/(c.width-1)));
+        const expected=[[hi,lo,lo],[hi,hi,lo],[lo,hi,lo],[lo,hi,hi],[lo,lo,hi],[hi,lo,hi]][h/60];
+        testAssert(pixel.every((v,i)=>v===expected[i]),'Displayed pixel agrees with HSV at hue '+h);
+      }
+      chooseColor('#63839b');testAssert(state.color==='#63839b','Swatch round trip');
+    `);
+    console.log('PASS HSV display and nearest-edge color selection');
+    const rect=await evaluate(`(()=>{const r=$('#colorSquare').getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}})()`);
+    await command('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x+rect.w*.7,y:rect.y+rect.h*.4,button:'left',clickCount:1});
+    await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:rect.x-50,y:rect.y+rect.h*.6,button:'left',buttons:1});
+    await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:rect.x-50,y:rect.y+rect.h*.6,button:'left',clickCount:1});
+    assert.equal(await evaluate('state.sat'),0,'Real pointer capture clamps outside rectangle');
+    console.log('PASS mouse drag outside palette with actual pointer capture');
+    await evaluate(`
+      const hard={name:'测试硬边圆',hardness:1,spacing:.15,roundness:1,angle:0,pressureSize:true};
+      const soft={...hard,name:'测试柔边圆',hardness:.15};
+      await selectBrush(hard);syncSize(24);state.opacity=.83;syncSmooth(21);rememberToolSettings();
+      setTool('eraser');await selectBrush(soft);syncSize(47);state.opacity=.39;syncSmooth(76);rememberToolSettings();
+      for(let i=0;i<6;i++){
+        setTool('brush');testAssert(state.brushPreset===hard&&state.size===24&&state.opacity===.83&&state.smooth===.21,'Independent brush settings');
+        testAssert($('#sizeRange').value==='24'&&$('#opacityRange').value==='83','Brush control synchronization');
+        setTool('eraser');testAssert(state.brushPreset===soft&&state.size===47&&state.opacity===.39&&state.smooth===.76,'Independent eraser settings');
+        testAssert($('#brushSettingsTitle').textContent==='橡皮参数','Eraser title');
+      }
+      setTool('brush');
+      const originalImage=brushImage;let resolveImage;
+      brushImage=()=>new Promise(resolve=>resolveImage=resolve);
+      const pendingSelect=selectBrush({...soft,name:'异步纹理',src:'test'});
+      setTool('eraser');
+      const image=document.createElement('canvas');image.width=image.height=8;image.naturalWidth=image.naturalHeight=8;
+      resolveImage(image);await pendingSelect;brushImage=originalImage;
+      testAssert(state.brushPreset===soft,'Delayed brush load cannot overwrite eraser');
+      setTool('brush');testAssert(state.brushName==='异步纹理','Delayed selection saved for brush');
+      await selectBrush(hard);syncSize(18);state.opacity=1;syncSmooth(0);
+    `);
+    console.log('PASS independent tool settings and delayed texture loading');
+    const timing=await evaluate(`(()=>{
+      newCanvas(512,512);chooseColor('#101010');
+      const start=performance.now();
+      for(let i=0;i<30;i++){
+        const x=35+(i%10)*44,y=45+Math.floor(i/10)*65;
+        pen('pointerdown',100+i,x,y,i===0?0:.7);
+        testAssert(alphaAt(x,y)>0,'Each received pen contact leaves a mark '+i);
+        pen('pointerup',100+i,x+12,y+4,0);
+      }
+      testAssert(state.history.length===30,'One undo entry per stroke');
+      testAssert(state.history.every(e=>e.pixels),'Stroke undo uses one-layer canvas snapshots');
+      undo();testAssert(alphaAt(431,175)===0,'Undo removes last stroke');
+      redo();testAssert(alphaAt(431,175)>0,'Redo restores last stroke');
+      $('#addLayer').click();undo();testAssert(state.layers.length===2,'Structural undo after pixel history');
+      undo();testAssert(alphaAt(431,175)===0,'Pixel undo after structural restore');
+      redo();redo();testAssert(state.layers.length===3,'Mixed pixel and structural redo');
+      return {thirtyStrokesMs:Math.round(performance.now()-start)};
+    })()`);
+    console.log('PASS 30 rapid strokes, initial zero pressure and mixed undo/redo',timing);
+    await evaluate(`
+      newCanvas(512,512);syncSize(20);syncSmooth(0);
+      const node=state.layers[state.selected].canvas;
+      pen('pointerdown',500,100,100,.8);
+      for(const id of [701,702])$('#stage').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerId:id,pointerType:'touch',clientX:150,clientY:150,button:0}));
+      testAssert(state.drawing&&state.drawPointerId===500&&!state.pinch,'Palm touches cannot cancel active pen');
+      pen('pointermove',500,180,100,.8);
+      pen('pointerup',500,200,100,0);
+      testAssert(alphaAt(150,100)>0,'Palm did not interrupt stroke');
+      testAssert(state.layers[state.selected].canvas===node&&node.isConnected,'Stroke end preserves canvas DOM');
+      const before=alphaAt(100,100);
+      pen('pointerdown',501,300,100,.8);pen('pointerup',500,100,100,0);
+      testAssert(state.drawPointerId===501,'Late up from old pointer ignored');
+      $('#stage').dispatchEvent(new PointerEvent('lostpointercapture',{bubbles:true,pointerType:'pen',pointerId:500}));
+      testAssert(state.drawPointerId===501,'Late capture loss from old pointer ignored');
+      pen('pointerup',501,300,100,0);
+      testAssert(alphaAt(100,100)===before,'No extra stamp on lift');
+      const count=state.history.length;
+      for(const type of ['pointerdown','pointermove','pointerup'])$('#stage').dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'touch',pointerId:800,clientX:160,clientY:160,button:0}));
+      testAssert(state.history.length===count,'Fingers cannot draw');
+    `);
+    console.log('PASS palm rejection, pointer lifecycle, canvas stability and finger exclusion');
+    await evaluate(`
+      newCanvas(512,512);syncSize(32);syncSmooth(0);chooseColor('#222222');
+      const alpha=()=>state.layers[state.selected].canvas.getContext('2d').getImageData(0,0,512,512).data.some((v,i)=>i%4===3&&v);
+      const touch=(type,id,x,y)=>$('#stage').dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'touch',pointerId:id,clientX:x,clientY:y,button:0}));
+      touch('pointerdown',801,200,200);touch('pointerdown',802,300,200);
+      touch('pointermove',802,340,200);
+      testAssert(state.zoom>1,'Two fingers can zoom while pen is up');
+      testAssert(!alpha(),'Two fingers cannot leave marks');
+      touch('pointerup',801,200,200);touch('pointerup',802,340,200);
+      pen('pointerdown',900,80,80,.8);pen('pointercancel',900,0,0,0);
+      pen('pointerdown',901,160,80,.8);pen('pointerup',901,160,80,0);
+      testAssert(alphaAt(80,80)>0&&alphaAt(160,80)>0,'Cancel does not block next pen contact');
+      pen('pointerdown',902,240,80,.8);
+      $('#stage').dispatchEvent(new PointerEvent('lostpointercapture',{bubbles:true,pointerId:902,pointerType:'pen'}));
+      testAssert(!state.drawing,'Lost capture terminates synthetic stroke');
+      pen('pointerdown',903,320,80,.8);pen('pointerup',903,320,80,0);
+      testAssert(alphaAt(320,80)>0,'Next contact works after lost capture');
+      setTool('eraser');await selectBrush({name:'测试橡皮',hardness:1,spacing:.1,roundness:1,angle:0,pressureSize:false});syncSize(40);state.opacity=1;
+      pen('pointerdown',904,160,80,1);pen('pointerup',904,160,80,0);
+      testAssert(alphaAt(160,80)===0,'Eraser actually erases');
+      undo();testAssert(alphaAt(160,80)>0,'Undo eraser restores pixels');
+      redo();testAssert(alphaAt(160,80)===0,'Redo eraser clears pixels');
+      setTool('brush');
+      const old=state.color;
+      const c=$('#colorSquare'),r=c.getBoundingClientRect();
+      c.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerId:990,pointerType:'pen',clientX:r.x+r.width*.6,clientY:r.y+r.height*.4,button:0}));
+      const chosen=state.color;
+      window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:990,pointerType:'pen',clientX:0,clientY:0}));
+      testAssert(state.color===chosen&&colorPointerId===null,'Palette cancellation preserves last chosen color');
+    `);
+    console.log('PASS touch zoom, cancellation recovery, eraser undo/redo and palette cancellation');
+    const drawingRect=await evaluate(`(()=>{newCanvas(512,512);syncSize(24);const r=$('#canvasWrap').getBoundingClientRect();return{x:r.x+100,y:r.y+100}})()`);
+    await command('Input.dispatchMouseEvent',{type:'mousePressed',x:drawingRect.x,y:drawingRect.y,button:'left',clickCount:1});
+    await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:drawingRect.x,y:drawingRect.y,button:'left',clickCount:1});
+    assert.equal(await evaluate('state.history.length===1'),true,'Actual mouse click draws a stroke');
+    console.log('PASS actual mouse drawing');
+
+    await evaluate(`
+      $('#showCursor').click();testAssert(!state.showCursor&&getComputedStyle(state.layers[state.selected].canvas).cursor==='none','Cursor hides');
+      testAssert(localStorage.getItem('sai-mini-show-cursor')==='false','Cursor preference persists');
+    `);
+    await command('Page.reload');await delay(600);
+    assert.equal(await evaluate("state.showCursor===false && $('#showCursor').checked===false"),true,'Cursor preference restored');
+    await evaluate(`$('#showCursor').click()`);
+    assert.equal(await evaluate(`state.showCursor&&getComputedStyle(state.layers[state.selected].canvas).cursor==='crosshair'`),true,'Cursor restores');
+    assert.deepEqual(errors,[],'No browser runtime exceptions');
+    console.log('PASS cursor visibility and persistence; no runtime exceptions');
+    if(process.env.SCREENSHOT_PATH){
+      const shot=await command('Page.captureScreenshot',{format:'png'});
+      fs.writeFileSync(process.env.SCREENSHOT_PATH,Buffer.from(shot.data,'base64'));
+    }
+  } finally {
+    ws?.close();browser.kill();server.close();
+    // Delete only the exact, newly-created temporary browser profile.
+    await delay(500);
+    if(path.dirname(profile)===os.tmpdir()&&path.basename(profile).startsWith('sai-mini-browser-')){
+      try{fs.rmSync(profile,{recursive:true,force:true})}catch{}
+    }
+  }
+})().catch(error=>{console.error(error);server.close();process.exitCode=1});
