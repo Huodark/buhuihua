@@ -1,4 +1,4 @@
-const brushLibrary = { photoshop: [], sai: [], custom: [] };
+const brushLibrary = { photoshop: [], sai: [], procreate: [], custom: [] };
 let brushSource = 'photoshop';
 let brushLoadError = false;
 const clampBrush = (number, min, max) => Math.min(max, Math.max(min, number));
@@ -9,8 +9,12 @@ function brushPressure(preset, pressure, isPen) {
   const p = clampBrush(pressure, .04, 1);
   // Flow controls the strength of each stamp; overlapping stamps build up the stroke.
   return {
-    scale: !preset || preset.pressureSize ? Math.max(.12, preset?.minSize??0, p) : 1,
-    alpha: (preset?.pressureOpacity ? p : 1) * (preset?.pressureFlow ? p : 1)
+    scale: Number.isFinite(preset?.pressureSizeAmount)
+      ? Math.max(.025,preset.minSize??0,1-preset.pressureSizeAmount+pressureCurve(preset.pressureSizeCurve,p)*preset.pressureSizeAmount)
+      : !preset || preset.pressureSize ? Math.max(.12, preset?.minSize??0, p) : 1,
+    alpha: (Number.isFinite(preset?.pressureOpacityAmount)
+      ? 1-preset.pressureOpacityAmount+pressureCurve(preset.pressureOpacityCurve,p)*preset.pressureOpacityAmount
+      : preset?.pressureOpacity ? p : 1) * (preset?.pressureFlow ? p : 1)
   };
 }
 
@@ -72,6 +76,13 @@ async function selectBrush(preset, resetSize=true) {
   selectBrush.requests ||= {};
   selectBrush.requests[owner]=request;
   try {
+    if(preset.compatibility&&!preset.tip){
+      preset.tip=await createProcreateTip(preset);
+      const preview=document.createElement('canvas');
+      preview.width=preview.height=40;
+      preview.getContext('2d').drawImage(preset.tip,0,0,40,40);
+      preset.imagePreview=preview.toDataURL();
+    }
     if (preset.src && !preset.tip) {
       const img = await brushImage(preset.src);
       const mask = document.createElement('canvas');
@@ -85,6 +96,10 @@ async function selectBrush(preset, resetSize=true) {
       brushPreset:preset,brushTip:preset.tip||null,brushHardness:preset.hardness,
       brushName:preset.name,source};
     if(resetSize&&preset.size)settings.size=clampBrush(preset.size,1,+$('#sizeRange').max);
+    if(resetSize&&preset.compatibility&&owner==='brush'){
+      settings.opacity=clampBrush(preset.defaultOpacity,.01,1);
+      settings.smooth=clampBrush(preset.defaultSmooth,0,1);
+    }
     state.toolSettings[owner]=settings;
     if(owner===state.settingsTool){
       for(const key of toolSettingKeys)state[key]=settings[key];
@@ -105,11 +120,23 @@ function renderBrushLibrary() {
   if (!presets.length) {
     const note = document.createElement('p');
     note.className = 'brush-empty';
-    note.textContent = brushSource === 'photoshop'
+    note.textContent = brushSource === 'procreate'
+      ? procreateBrushError ? '漫画笔刷载入失败，请点下方按钮重试。' : '正在载入 11 支漫画笔刷…'
+      : brushSource === 'photoshop'
       ? brushLoadError ? '内置笔刷未能载入，可点「导入」打开 ABR 文件。' : '正在载入 Photoshop 笔刷…'
       : '点「导入」添加 ABR 或笔尖图片。';
     list.append(note);
+    if(brushSource==='procreate'&&procreateBrushError){
+      const retry=document.createElement('button');
+      retry.type='button';retry.className='brush-item';retry.textContent='重新载入';
+      retry.onclick=loadProcreateBrushes;list.append(retry);
+    }
     return;
+  }
+  if(brushSource==='procreate'){
+    const note=document.createElement('p');note.className='brush-empty';
+    note.textContent='A214 漫画基础勾线上色 · 11 支兼容笔刷。3 支使用原始笔尖，8 支使用近似笔尖。原软件纹理、渲染和收尖效果未完全还原。';
+    list.append(note);
   }
   for (const preset of presets) {
     const button = document.createElement('button');
@@ -118,7 +145,7 @@ function renderBrushLibrary() {
     button.setAttribute('aria-pressed', state.brushPreset === preset);
     const icon = document.createElement('span');
     icon.className = preset.hardness < .9 ? 'brush-dot soft' : 'brush-dot';
-    if (preset.src) {
+    if (preset.src && !preset.compatibility) {
       const img = document.createElement('img');
       img.alt = '';
       img.loading = 'lazy';
@@ -138,6 +165,12 @@ function renderBrushLibrary() {
     icon.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span');
     label.textContent = preset.name;
+    if(preset.compatibility){
+      const note=document.createElement('small');
+      note.className='brush-compatibility';
+      note.textContent=preset.compatibility==='original-tip'?'原始笔尖':'近似笔尖';
+      label.append(note);button.title=procreateBrushDescription(preset);
+    }
     button.append(icon,label);
     button.brushPreset = preset;
     button.onclick = () => selectBrush(preset);
@@ -155,6 +188,7 @@ async function initBrushLibrary() {
     return texturePreset(`SAI 笔尖 ${number}`, {src:`./public/brushes/sai-tip-${number}.bmp`});
   });
   renderBrushLibrary();
+  loadProcreateBrushes();
   try {
     const response = await fetch('./public/brushes/photoshop-sample.abr');
     if (!response.ok) throw new Error('Failed to load bundled ABR');

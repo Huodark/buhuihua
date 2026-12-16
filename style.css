@@ -89,3 +89,8 @@
 .cursor-setting { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:36px; margin-top:8px; color:#617168; font-size:11px; cursor:pointer; }
 .cursor-setting input { width:18px; height:18px; accent-color:#5d8167; cursor:pointer; }
 .hide-canvas-cursor, .hide-canvas-cursor .canvas-wrap, .hide-canvas-cursor .canvas-stack, .hide-canvas-cursor .layer-canvas { cursor:none !important; }
+
+.brush-compatibility{display:block;margin-top:3px;color:#7a877e;font-size:9px;font-weight:400}
+.save-format-note{display:block;margin-top:14px;color:#6a786f;font-size:11px;line-height:1.6}
+
+.brush-preview-row{height:auto;min-height:45px}

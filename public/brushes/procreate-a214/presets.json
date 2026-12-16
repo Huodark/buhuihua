@@ -1,0 +1,466 @@
+{
+  "name": "🖋A214 漫画基础勾线上色 My_Basic_Brush_Set",
+  "sourceSHA256": "4c42b7b4c1b1750d581c30857298eb4d9b80f47a5eb755422b72df7693542f28",
+  "brushes": [
+    {
+      "id": "1BDAD10A-1CB8-4122-ADCE-7EDB16744D40",
+      "name": "RAM Spike Brush",
+      "compatibility": "original-tip",
+      "missingShape": null,
+      "missingGrain": null,
+      "fallbackShape": null,
+      "src": "./public/brushes/procreate-a214/1BDAD10A-1CB8-4122-ADCE-7EDB16744D40-shape.png",
+      "shapeInverted": true,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 70,
+      "spacing": 0.07278371602296829,
+      "pressureSize": true,
+      "pressureSizeAmount": 1,
+      "pressureOpacity": false,
+      "pressureOpacityAmount": 0,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 0.0,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.0
+    },
+    {
+      "id": "46CBD781-FFE4-4361-AE5D-56D65F091EB8",
+      "name": "Short Spike Brush - RAM",
+      "compatibility": "approximate-tip",
+      "missingShape": "Brush-Calligraphy-1.png",
+      "missingGrain": null,
+      "fallbackShape": "calligraphy",
+      "src": null,
+      "shapeInverted": false,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 24,
+      "spacing": 0.03,
+      "pressureSize": true,
+      "pressureSizeAmount": 1,
+      "pressureOpacity": false,
+      "pressureOpacityAmount": 0,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.436362,
+          0.551669
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 0.011605539359152317,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.4673914611339569
+    },
+    {
+      "id": "A0F351C8-D08C-429F-B532-B6447DB19CE4",
+      "name": "Robs Sword Brush",
+      "compatibility": "original-tip",
+      "missingShape": null,
+      "missingGrain": null,
+      "fallbackShape": null,
+      "src": "./public/brushes/procreate-a214/A0F351C8-D08C-429F-B532-B6447DB19CE4-shape.png",
+      "shapeInverted": false,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 36,
+      "spacing": 0.03,
+      "pressureSize": true,
+      "pressureSizeAmount": 1,
+      "pressureOpacity": true,
+      "pressureOpacityAmount": 0.020833369344472885,
+      "pressureSizeCurve": [],
+      "pressureOpacityCurve": [],
+      "minSize": 0.0,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.0
+    },
+    {
+      "id": "F8D6AD49-A092-4F76-99FD-02E09D2F21DC",
+      "name": "Robs Tech Pen 1",
+      "compatibility": "approximate-tip",
+      "missingShape": "Brush-Small-Point.png",
+      "missingGrain": null,
+      "fallbackShape": "round",
+      "src": null,
+      "shapeInverted": false,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 20,
+      "spacing": 0.03,
+      "pressureSize": true,
+      "pressureSizeAmount": 1,
+      "pressureOpacity": true,
+      "pressureOpacityAmount": 0.30000001192092896,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.370281,
+          0.637051
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 0.011605539359152317,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.3891305923461914
+    },
+    {
+      "id": "1EF85EAF-B13E-450F-9401-C9FF28F2C2C7",
+      "name": "Technical Pencil",
+      "compatibility": "approximate-tip",
+      "missingShape": "Brush-Preset-Ink-Sponge.png",
+      "missingGrain": "Brush-Preset-Sketch-Paper.jpg",
+      "fallbackShape": "pencil",
+      "src": null,
+      "shapeInverted": false,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 14,
+      "spacing": 0.03,
+      "pressureSize": true,
+      "pressureSizeAmount": 0.5791667103767395,
+      "pressureOpacity": true,
+      "pressureOpacityAmount": 0.7749999761581421,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 0.013463437557220459,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.0
+    },
+    {
+      "id": "3D36C522-F8F7-49E6-9211-7A2F1F759F30",
+      "name": "Round Brush",
+      "compatibility": "approximate-tip",
+      "missingShape": "Brush-Preset-Mess.jpg",
+      "missingGrain": null,
+      "fallbackShape": "rough",
+      "src": null,
+      "shapeInverted": false,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 64,
+      "spacing": 0.03,
+      "pressureSize": false,
+      "pressureSizeAmount": 0,
+      "pressureOpacity": true,
+      "pressureOpacityAmount": 1,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 0.01044224388897419,
+      "defaultOpacity": 0.9542483687400818,
+      "defaultSmooth": 0.0
+    },
+    {
+      "id": "FB3A1204-D081-4B4E-89F6-DB18C5ED56DE",
+      "name": "Outer Line Brush - RAM",
+      "compatibility": "approximate-tip",
+      "missingShape": "Brush-Small-Point.png",
+      "missingGrain": null,
+      "fallbackShape": "round",
+      "src": null,
+      "shapeInverted": false,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 20,
+      "spacing": 0.03,
+      "pressureSize": true,
+      "pressureSizeAmount": 1,
+      "pressureOpacity": true,
+      "pressureOpacityAmount": 0.30000001192092896,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.370281,
+          0.637051
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 0.011605539359152317,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.13260871171951294
+    },
+    {
+      "id": "6F145788-7EC0-4CB2-9026-BAB75F269CCC",
+      "name": "Technical Pen",
+      "compatibility": "approximate-tip",
+      "missingShape": "Brush-Preset-Medium.png",
+      "missingGrain": null,
+      "fallbackShape": "round",
+      "src": null,
+      "shapeInverted": false,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 18,
+      "spacing": 0.03,
+      "pressureSize": true,
+      "pressureSizeAmount": 1,
+      "pressureOpacity": true,
+      "pressureOpacityAmount": 0.30000001192092896,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 0.009743453934788704,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.0
+    },
+    {
+      "id": "AAAE6DF2-10BE-4C54-864D-ABBA716B866E",
+      "name": "Hatching Brush - RAM",
+      "compatibility": "original-tip",
+      "missingShape": null,
+      "missingGrain": null,
+      "fallbackShape": null,
+      "src": "./public/brushes/procreate-a214/AAAE6DF2-10BE-4C54-864D-ABBA716B866E-shape.png",
+      "shapeInverted": true,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 56,
+      "spacing": 0.07278371602296829,
+      "pressureSize": true,
+      "pressureSizeAmount": 1,
+      "pressureOpacity": false,
+      "pressureOpacityAmount": 0,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 0.0,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.0
+    },
+    {
+      "id": "3336A70B-135C-4486-B513-84935BC14369",
+      "name": "RAM - Comic Inker",
+      "compatibility": "approximate-tip",
+      "missingShape": "Brush-Preset-Oval.png",
+      "missingGrain": null,
+      "fallbackShape": "oval",
+      "src": null,
+      "shapeInverted": false,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 24,
+      "spacing": 0.03,
+      "pressureSize": true,
+      "pressureSizeAmount": 1,
+      "pressureOpacity": true,
+      "pressureOpacityAmount": 0.008333333767950535,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 1.174735643871827e-06,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.0
+    },
+    {
+      "id": "2B6630F8-5F3F-461E-A83C-E6FDA17A4457",
+      "name": "Comic Inker - RAM",
+      "compatibility": "approximate-tip",
+      "missingShape": "Brush-Small-Point.png",
+      "missingGrain": null,
+      "fallbackShape": "round",
+      "src": null,
+      "shapeInverted": false,
+      "hardness": 1,
+      "angle": 0,
+      "roundness": 1,
+      "size": 20,
+      "spacing": 0.03,
+      "pressureSize": true,
+      "pressureSizeAmount": 1,
+      "pressureOpacity": false,
+      "pressureOpacityAmount": 0,
+      "pressureSizeCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.436362,
+          0.551669
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "pressureOpacityCurve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "minSize": 0.0,
+      "defaultOpacity": 1.0,
+      "defaultSmooth": 0.4673914611339569
+    }
+  ]
+}
