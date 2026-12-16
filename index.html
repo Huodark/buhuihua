@@ -56,7 +56,8 @@
         <div class="section-heading compact"><div><span class="eyebrow">BRUSH SETTINGS</span><h2 id="brushSettingsTitle">笔刷参数</h2></div><button class="text-button" id="brushImport">＋ 导入</button></div>
         <div class="brush-preview-row"><span class="brush-preview" id="brushPreview">●</span><div><b id="brushName">柔边圆笔</b><small id="brushDetails">正在载入笔刷…</small></div></div>
         <div class="brush-slider"><div><span>笔刷大小</span><b id="panelSize">18 px</b></div><input id="panelSizeRange" type="range" min="1" max="200" value="18"></div>
-        <div class="brush-slider"><div><span>不透明度</span><b id="opacityValue">100%</b></div><input id="opacityRange" type="range" min="1" max="100" value="100"></div>
+        <div class="brush-slider"><div><label id="opacityLabel" for="opacityRange">不透明度</label><b id="opacityValue">100%</b></div><input id="opacityRange" type="range" min="1" max="100" value="100"></div>
+        <div class="brush-slider" id="smudgePullControl" hidden><div><label for="smudgePull">拖色距离</label><b id="smudgePullValue">45%</b></div><input id="smudgePull" type="range" min="0" max="100" value="45"></div>
         <div class="brush-slider"><div><span>笔触平滑</span><b id="panelSmooth">30%</b></div><input id="panelSmoothRange" type="range" min="0" max="100" value="30"></div>
         <label class="cursor-setting" for="showCursor"><span>显示画布光标</span><input id="showCursor" type="checkbox" checked></label>
         <div class="brush-tabs" aria-label="笔刷来源">
@@ -92,5 +93,5 @@
     </div>
     <div id="blendOptions" class="blend-options" aria-label="选择图层混合模式"></div>
   </dialog>
-  <script src="./vendor/ag-psd.bundle.js"></script><script src="./layer-blend.js"></script><script src="./brush-library.js"></script><script src="./app.js"></script>
+  <script src="./vendor/ag-psd.bundle.js"></script><script src="./layer-blend.js"></script><script src="./brush-library.js"></script><script src="./smudge.js"></script><script src="./app.js"></script>
 </div></body></html>

@@ -100,7 +100,8 @@ function renderBrushLibrary() {
   for (const tab of $$('[data-brush-source]')) tab.setAttribute('aria-pressed', tab.dataset.brushSource === brushSource);
   const list = $('#brushList');
   list.replaceChildren();
-  const presets = brushLibrary[brushSource];
+  const presets = state.settingsTool==='smudge' && brushSource==='photoshop'
+    ? [softSmudgeBrush, ...brushLibrary.photoshop] : brushLibrary[brushSource];
   if (!presets.length) {
     const note = document.createElement('p');
     note.className = 'brush-empty';
