@@ -10,7 +10,7 @@
   <header class="topbar">
     <a class="brand" href="#" aria-label="墨屿首页"><span class="brand-mark">墨</span><span>墨屿</span><small>绘画工作台</small></a>
     <nav class="menu" aria-label="文件菜单">
-      <button data-action="new">新建</button><button data-action="open">打开</button><button data-action="save">保存工程</button><button data-action="export">导出</button>
+      <button data-action="new">新建</button><button data-action="open">打开</button><button data-action="save">保存工程</button><button data-action="export">导出</button><button id="timelapseOpen" type="button" title="导出绘画过程延时摄影">延时摄影</button>
       <i></i><button data-action="undo" title="撤销">↶</button><button data-action="redo" title="重做">↷</button><span class="save-state">● 已自动保存</span>
     </nav>
     <div class="top-actions"><button class="icon-btn mobile-panel-toggle" data-action="panel" aria-label="打开参数面板">☷</button><button class="icon-btn" data-action="help" aria-label="帮助">?</button><button class="avatar">L</button></div>
@@ -78,6 +78,7 @@
   <input type="file" id="brushInput" accept=".abr,.bmp,.png,.jpg,.jpeg" hidden multiple>
   <div class="toast" id="toast"></div>
   <dialog id="newDialog"><form method="dialog"><button class="close-dialog" value="cancel">×</button><span class="eyebrow">NEW CANVAS</span><h2>开启一张新画布</h2><p>设置画布尺寸，随时可以继续调整。</p><label>画布名称<input id="docNameInput" value="未命名作品"></label><div class="dimension-row"><label>宽度（px）<input id="widthInput" type="number" min="64" max="8192" value="1600"></label><label>高度（px）<input id="heightInput" type="number" min="64" max="8192" value="1100"></label></div><div class="presets"><button type="button" data-size="1200,1200">方形</button><button type="button" data-size="1920,1080">横屏</button><button type="button" data-size="1080,1920">竖屏</button></div><button class="primary-btn" id="createCanvas" value="default">创建画布</button></form></dialog>
+  <dialog id="timelapseDialog"><form method="dialog"><button class="close-dialog" value="cancel">×</button><span class="eyebrow">TIMELAPSE EXPORT</span><h2>导出绘画过程</h2><p>自动记录画布变化，并将过程加速生成为视频。</p><label>播放速度<select id="timelapseSpeed"><option value="6">6 帧/秒 · 慢</option><option value="12" selected>12 帧/秒 · 标准</option><option value="20">20 帧/秒 · 快</option></select></label><button type="button" class="primary-btn" id="timelapseExport">导出视频</button><small class="timelapse-note">视频格式由浏览器决定（MP4 或 WebM）。请保持页面打开直至下载完成。</small></form></dialog>
   <dialog id="exportDialog"><form method="dialog"><button class="close-dialog" value="cancel">×</button><span class="eyebrow">EXPORT ARTWORK</span><h2>导出作品</h2><p>选择适合的文件格式。</p><div class="export-options"><button type="button" data-export="png"><b>PNG</b><small>透明背景与高清画质</small><span>下载 →</span></button><button type="button" data-export="jpg"><b>JPG</b><small>适合分享与打印预览</small><span>下载 →</span></button></div></form></dialog>
   <dialog id="layerBlendDialog" class="blend-dialog" aria-labelledby="layerBlendTitle">
     <header class="blend-header">
