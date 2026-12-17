@@ -65,7 +65,7 @@ function applyLayerAppearance(layer){
   layer.canvas.style.mixBlendMode=layer.blend==='source-over'?'normal':layer.blend==='lighter'?'plus-lighter':layer.blend;
 }
 function renderLayers(){const stack=$('#canvasStack');stack.innerHTML='';stack.style.width=state.w+'px';stack.style.height=state.h+'px';state.layers.forEach((l,i)=>{l.canvas.style.position='absolute';l.canvas.style.zIndex=i;l.canvas.style.display=l.visible?'block':'none';applyLayerAppearance(l);l.canvas.style.width=state.w+'px';l.canvas.style.height=state.h+'px';stack.append(l.canvas)});applyView();renderLayerList()}
-function applyView(){const stage=$('#stage'),wrap=$('#canvasWrap');const margin=64;let fit=Math.min((stage.clientWidth-margin)/state.w,(stage.clientHeight-margin)/state.h,1);let z=fit*state.zoom;wrap.style.width=state.w+'px';wrap.style.height=state.h+'px';wrap.style.transform=`translate(${state.pan.x}px,${state.pan.y}px) scale(${z})`;wrap.dataset.scale=z;$('#zoomValue').textContent=Math.round(state.zoom*100)+'%';$('#symmetryGuide').style.height=Math.min(80,state.h/Math.max(1,state.h)*75)+'%'}
+function applyView(){const stage=$('#stage'),wrap=$('#canvasWrap');const margin=64;let fit=Math.min((stage.clientWidth-margin)/state.w,(stage.clientHeight-margin)/state.h,1);let z=fit*state.zoom;wrap.style.width=state.w+'px';wrap.style.height=state.h+'px';wrap.style.transform=`translate(${state.pan.x}px,${state.pan.y}px) scale(${z})`;wrap.dataset.scale=z;refreshCanvasCursor();$('#zoomValue').textContent=Math.round(state.zoom*100)+'%';$('#symmetryGuide').style.height=Math.min(80,state.h/Math.max(1,state.h)*75)+'%'}
 function composite(){let c=document.createElement('canvas');c.width=state.w;c.height=state.h;let x=c.getContext('2d');for(const l of state.layers){if(!l.visible)continue;x.globalAlpha=l.opacity;x.globalCompositeOperation=l.blend;x.drawImage(l.canvas,0,0)}x.globalAlpha=1;x.globalCompositeOperation='source-over';return c}
 function renderLayerList(){
   const list=$('#layerList'); list.replaceChildren();
@@ -200,6 +200,7 @@ function updateCanvasCursor(){
   $('#canvasStack').style.cursor=cursor;
   $('#stage').classList.toggle('hide-canvas-cursor',!state.showCursor);
   $('#showCursor').checked=state.showCursor;
+  refreshCanvasCursor();
 }
 function setTool(t){
   if(state.drawing)pointerUp({pointerId:state.drawPointerId,pointerType:state.penActive?'pen':'mouse',type:'toolchange',clientX:0,clientY:0});
@@ -443,10 +444,10 @@ function addImage(file){let url=URL.createObjectURL(file),img=new Image();img.on
 function importFile(file){let ext=file.name.split('.').pop().toLowerCase();if(ext==='abr'){importBrushFile(file);return}if(ext==='psd'){readPsdFile(file);return}if(ext==='moyu'||(ext==='json'&&file.name.endsWith('.moyu'))){let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);state.w=d.width;state.h=d.height;state.name=d.name||'未命名作品';state.layers=d.layers.map(x=>{let l=mkLayer(x.name,x.type);l.visible=x.visible;l.opacity=x.opacity;l.blend=validBlend(x.blend);let im=new Image();im.onload=()=>l.canvas.getContext('2d').drawImage(im,0,0);im.src=x.png;return l});state.selected=state.layers.length-1;resetHistory();renderLayers();syncLayerControls();toast('工程已打开')}catch(e){toast('工程文件无法读取')}};r.readAsText(file);return}if(file.type.startsWith('image/'))addImage(file)}
 function readPsdFile(file){if(!window.agPsd){toast('PSD 解析器未加载');return}let r=new FileReader();r.onload=()=>{try{let psd=agPsd.readPsd(r.result,{skipThumbnail:true,skipCompositeImageData:false});let leaves=[];function walk(nodes){for(const n of nodes||[]){if(n.children)walk(n.children);else if(n.canvas)leaves.push(n)}}walk(psd.children);if(!leaves.length&&psd.canvas)leaves=[{name:'合并图像',canvas:psd.canvas}];state.w=psd.width;state.h=psd.height;state.name=file.name.replace(/\.psd$/i,'');state.layers=[];for(const n of leaves){let l=mkLayer(n.name||'PSD 图层');if(n.canvas)l.canvas.getContext('2d').drawImage(n.canvas,n.left||0,n.top||0);l.visible=n.hidden!==true;l.opacity=n.opacity??1;l.blend=psdLayerBlend(n.blendMode);state.layers.push(l)}if(!state.layers.length)state.layers.push(mkLayer('空白图层'));state.selected=state.layers.length-1;resetHistory();renderLayers();syncLayerControls();toast(`已导入 PSD：${state.layers.length} 个图层`)}catch(err){console.error(err);toast('PSD 文件无法解析，请确认文件未损坏')}};r.readAsArrayBuffer(file)}
 function initBrushes(){initBrushLibrary();let sw=['#303934','#a85d4a','#d9a16f','#e6c45d','#718f73','#63839b','#87759d'];let s=$('#swatches');sw.forEach(c=>{let b=document.createElement('button');b.style.background=c;b.onclick=()=>chooseColor(c);s.append(b)})}
-function syncSize(v){state.size=+v;$('#sizeRange').value=v;$('#panelSizeRange').value=v;$('#sizeValue').textContent=v+' px';$('#panelSize').textContent=v+' px';rememberToolSettings()}function syncSmooth(v){state.smooth=Number(v)/100;$('#smoothRange').value=v;$('#panelSmoothRange').value=v;$('#smoothValue').textContent=v+'%';$('#panelSmooth').textContent=v+'%';rememberToolSettings()}
+function syncSize(v){state.size=+v;refreshCanvasCursor();$('#sizeRange').value=v;$('#panelSizeRange').value=v;$('#sizeValue').textContent=v+' px';$('#panelSize').textContent=v+' px';rememberToolSettings()}function syncSmooth(v){state.smooth=Number(v)/100;$('#smoothRange').value=v;$('#panelSmoothRange').value=v;$('#smoothValue').textContent=v+'%';$('#panelSmooth').textContent=v+'%';rememberToolSettings()}
 function init(){
   try{state.showCursor=localStorage.getItem('sai-mini-show-cursor')!=='false'}catch{}
-  newCanvas();chooseColor(state.color);updateCanvasCursor();rememberToolSettings();
+  initCanvasCursor();newCanvas();chooseColor(state.color);updateCanvasCursor();rememberToolSettings();
   state.toolSettings.eraser={...state.toolSettings.brush};
   state.toolSettings.smudge={brushPreset:softSmudgeBrush,brushTip:null,brushHardness:softSmudgeBrush.hardness,
     brushName:softSmudgeBrush.name,size:64,opacity:.42,smooth:.15,source:'photoshop'};

@@ -94,3 +94,12 @@
 .save-format-note{display:block;margin-top:14px;color:#6a786f;font-size:11px;line-height:1.6}
 
 .brush-preview-row{height:auto;min-height:45px}
+
+/* Tool cursor lives in screen coordinates and never intercepts tablet input. */
+#canvasCursor { position:fixed; top:0; left:0; width:0; height:0; z-index:90; pointer-events:none; user-select:none; will-change:transform; }
+#canvasCursor[hidden] { display:none; }
+#canvasCursor svg { position:absolute; overflow:visible; transform:translate(-50%,-50%); fill:none; stroke-linecap:round; stroke-linejoin:round; }
+#canvasCursor svg * { vector-effect:non-scaling-stroke; }
+#canvasCursor .cursor-light { stroke:#fff; stroke-width:3; }
+#canvasCursor .cursor-dark { stroke:#161b18; stroke-width:1; }
+.custom-canvas-cursor, .custom-canvas-cursor .canvas-wrap, .custom-canvas-cursor .canvas-stack, .custom-canvas-cursor .layer-canvas, .custom-canvas-cursor .stage-hint, .custom-canvas-cursor .symmetry-guide { cursor:none !important; }
