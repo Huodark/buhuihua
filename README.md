@@ -8,6 +8,12 @@ python -m http.server 8000
 
 然后在浏览器打开 `http://localhost:8000`。正式面向中国大陆访问需要部署到可从大陆访问的静态网站服务器，并按部署服务要求完成域名与备案。
 
+## 在线访问
+
+绘画工具地址为 [huodark.github.io/buhuihua](https://huodark.github.io/buhuihua/)。源代码保存在 [Huodark/buhuihua](https://github.com/Huodark/buhuihua)。
+
+公开预览由 GitHub Pages 托管，中国大陆的访问情况取决于网络。该预览不代表已部署到中国大陆服务器。
+
 ## 已包含
 
 - 鼠标、触控笔绘画和橡皮；在支持 Pointer Events 压力值的环境按笔压改变笔触大小
