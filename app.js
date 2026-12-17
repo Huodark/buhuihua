@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const state={toolSettings:{brush:null,eraser:null,smudge:null},smudgePull:.45,settingsTool:'brush',showCursor:true,penActive:false,brushPreset:null,brushHardness:.78,w:1600,h:1100,name:'未命名作品',layers:[],selected:0,tool:'brush',color:'#303934',hue:155,sat:0.18,val:0.22,size:18,opacity:1,smooth:.3,symmetry:false,zoom:1,pan:{x:0,y:0},history:[],future:[],drawing:false,drawPointerId:null,strokeDistanceToNext:0,start:null,activePointers:new Map(),pinch:null,pendingStrokePoints:[],strokeRaf:0,strokeRaw:null,lastTimelapseFrame:0,timelapseFrames:[],timelapseGeneration:0,timelapseCaptureBusy:false,timelapseForcePending:false,brushTip:null,brushName:'柔边圆笔',pointerMode:'pen',crop:null};
+const state={toolSettings:{brush:null,eraser:null,smudge:null},smudgePull:.45,settingsTool:'brush',showCursor:true,penActive:false,brushPreset:null,brushHardness:.78,w:1600,h:1100,name:'未命名作品',layers:[],selected:0,tool:'brush',color:'#303934',hue:155,sat:0.18,val:0.22,size:18,opacity:1,smooth:.3,symmetry:false,zoom:1,pan:{x:0,y:0},history:[],future:[],drawing:false,drawPointerId:null,strokeDistanceToNext:0,strokePhaseToNext:1,start:null,activePointers:new Map(),pinch:null,pendingStrokePoints:[],strokeRaf:0,strokeRaw:null,lastTimelapseFrame:0,timelapseFrames:[],timelapseGeneration:0,timelapseCaptureBusy:false,timelapseForcePending:false,brushTip:null,brushName:'柔边圆笔',pointerMode:'pen',crop:null};
 const toast=(s)=>{const el=$('#toast');el.textContent=s;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2600)};
 function rgbHex(r,g,b){return '#'+[r,g,b].map(x=>Math.round(x).toString(16).padStart(2,'0')).join('')}
 function hsvToRgb(h,s,v){
@@ -254,17 +254,74 @@ function openTimelapse(){if(!state.timelapseFrames.length||state.strokeRefreshTi
 async function exportTimelapse(){const btn=$('#timelapseExport');if(state.timelapseFrames.length<2){toast('至少完成一笔绘画后再导出');return}if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){toast('当前浏览器不支持视频导出，请使用最新版 Safari、Chrome 或 Edge');return}const mime=['video/mp4;codecs=h264','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!mime){toast('当前浏览器没有可用的视频编码格式');return}btn.disabled=true;btn.textContent='正在生成…';try{const first=await createImageBitmap(state.timelapseFrames[0]),canvas=document.createElement('canvas');canvas.width=first.width;canvas.height=first.height;const ctx=canvas.getContext('2d'),stream=canvas.captureStream(30),recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:5000000}),chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};const stopped=new Promise(resolve=>recorder.onstop=resolve);recorder.start();for(const blob of state.timelapseFrames){const image=await createImageBitmap(blob);ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0);image.close?.();if(stream.getVideoTracks()[0].requestFrame)stream.getVideoTracks()[0].requestFrame();await new Promise(resolve=>setTimeout(resolve,Math.max(40,1000/(+$('#timelapseSpeed').value||12))))}recorder.stop();await stopped;stream.getTracks().forEach(track=>track.stop());const ext=mime.includes('mp4')?'mp4':'webm',video=new Blob(chunks,{type:mime});download(video,(state.name||'绘画过程')+'-延时摄影.'+ext);toast('延时摄影视频已导出')}catch(err){console.error(err);toast('视频生成失败，请减少画布记录时长后重试')}finally{btn.disabled=false;btn.textContent='导出视频'}}
 
 const tintCache=new WeakMap();function tintedTip(mask,color){let entry=tintCache.get(mask);if(!entry||entry.color!==color){let c=document.createElement('canvas');c.width=mask.width;c.height=mask.height;let x=c.getContext('2d');x.drawImage(mask,0,0);let d=x.getImageData(0,0,c.width,c.height),v=parseInt(color.slice(1),16),r=v>>16,g=(v>>8)&255,b=v&255;for(let i=0;i<d.data.length;i+=4){let a=mask.isAlphaMask?d.data[i+3]:(255-(d.data[i]+d.data[i+1]+d.data[i+2])/3)*d.data[i+3]/255;d.data[i]=r;d.data[i+1]=g;d.data[i+2]=b;d.data[i+3]=a}x.putImageData(d,0,0);entry={color,canvas:c};tintCache.set(mask,entry)}return entry.canvas}
+// Round tips need spacing relative to the pressure-sized footprint. Imported texture
+// tips and the smudge renderer keep their own spacing and buildup behavior.
+function roundStrokeMetrics(pressure,dx=0,dy=0){
+  const shape=state.brushPreset;
+  const size=Math.max(1,state.size*brushPressure(shape,pressure,ePressure).scale);
+  const roundness=Math.max(.01,Math.min(1,shape?.roundness??1));
+  let footprint=size*roundness;
+  if(dx||dy){
+    const angle=Math.atan2(dy,dx)-(shape?.angle||0);
+    footprint=size/Math.hypot(Math.cos(angle),Math.sin(angle)/roundness);
+  }
+  const requested=Math.max(.03,Math.min(1,shape?.spacing??.18));
+  const soft=state.brushHardness<1;
+  const spacing=Math.max(.25,footprint*Math.min(requested,soft ? .06 : .18));
+  // Extra overlap must not multiply low-opacity paint or leave a dark starting dab.
+  const flow=soft?Math.min(1,spacing/Math.max(.25,footprint*Math.min(requested,.18))):1;
+  return {spacing,flow};
+}
+let cachedRoundTip=null;
+function softRoundTip(){
+  const hardness=Math.max(0,Math.min(1,state.brushHardness)),color=state.color;
+  if(cachedRoundTip?.hardness===hardness&&cachedRoundTip.color===color)return cachedRoundTip.canvas;
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
+  const ctx=canvas.getContext('2d'),radius=255;
+  const gradient=ctx.createRadialGradient(256,256,radius*hardness,256,256,radius);
+  gradient.addColorStop(0,color);gradient.addColorStop(1,color+'00');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,512,512);
+  cachedRoundTip={canvas,hardness,color};
+  return canvas;
+}
 function strokeSpacing(){
   if(state.tool==='smudge')return Math.max(.5,Math.min(6,state.size*.055));
   return Math.max(.5,state.size*(state.brushPreset?.spacing??.18));
 }
-function drawStrokeDab(ctx,x,y,pressure,erase,mirror){
+function drawStrokeDab(ctx,x,y,pressure,erase,mirror,flow){
   if(smudgeStroke){smudgeStroke.points.push({x,y,pressure});return}
-  stamp(ctx,x,y,pressure,erase);
-  if(mirror)stamp(ctx,state.w-x,y,pressure,erase);
+  if(flow===undefined)flow=state.brushTip?1:roundStrokeMetrics(pressure).flow;
+  stamp(ctx,x,y,pressure,erase,flow);
+  if(mirror)stamp(ctx,state.w-x,y,pressure,erase,flow);
 }
-function drawStrokeSegment(ctx,a,b,erase=false,mirror=false){const distance=Math.hypot(b.x-a.x,b.y-a.y);if(!distance)return;const step=strokeSpacing();let next=state.strokeDistanceToNext||step;for(;next<=distance;next+=step){const t=next/distance,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,p=a.pressure+(b.pressure-a.pressure)*t;drawStrokeDab(ctx,x,y,p,erase,mirror)}state.strokeDistanceToNext=next-distance;while(state.strokeDistanceToNext<=0)state.strokeDistanceToNext+=step}
-function stamp(ctx,x,y,p,erase){
+function drawRoundStrokeSegment(ctx,a,b,erase,mirror){
+  const dx=b.x-a.x,dy=b.y-a.y,distance=Math.hypot(dx,dy);
+  if(!distance)return;
+  // Integrate distance / spacing, carrying the fractional dab across input events.
+  // Small pressure intervals also follow nonlinear imported pressure curves.
+  const parts=Math.max(1,Math.ceil(Math.abs(b.pressure-a.pressure)/.05));
+  const length=distance/parts;
+  let phase=state.strokePhaseToNext;
+  for(let part=0;part<parts;part++){
+    const t0=part/parts,t1=(part+1)/parts;
+    const p0=a.pressure+(b.pressure-a.pressure)*t0;
+    const p1=a.pressure+(b.pressure-a.pressure)*t1;
+    const s0=roundStrokeMetrics(p0,dx,dy).spacing;
+    const s1=roundStrokeMetrics(p1,dx,dy).spacing,delta=s1-s0;
+    const constant=Math.abs(delta)<s0*1e-7;
+    const total=constant?length/s0:length*Math.log1p(delta/s0)/delta;
+    for(;phase<=total;phase+=1){
+      const fraction=constant?phase*s0/length:s0*Math.expm1(phase*delta/length)/delta;
+      const t=t0+(t1-t0)*Math.max(0,Math.min(1,fraction));
+      const pressure=a.pressure+(b.pressure-a.pressure)*t;
+      drawStrokeDab(ctx,a.x+dx*t,a.y+dy*t,pressure,erase,mirror,roundStrokeMetrics(pressure,dx,dy).flow);
+    }
+    phase-=total;
+  }
+  state.strokePhaseToNext=phase;
+}
+function drawStrokeSegment(ctx,a,b,erase=false,mirror=false){if(!state.brushTip&&state.tool!=='smudge'){drawRoundStrokeSegment(ctx,a,b,erase,mirror);return}const distance=Math.hypot(b.x-a.x,b.y-a.y);if(!distance)return;const step=strokeSpacing();let next=state.strokeDistanceToNext||step;for(;next<=distance;next+=step){const t=next/distance,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,p=a.pressure+(b.pressure-a.pressure)*t;drawStrokeDab(ctx,x,y,p,erase,mirror)}state.strokeDistanceToNext=next-distance;while(state.strokeDistanceToNext<=0)state.strokeDistanceToNext+=step}
+function stamp(ctx,x,y,p,erase,flow=1){
   const {scale,alpha}=brushPressure(state.brushPreset,p,ePressure);
   const size=Math.max(1,state.size*scale);
   // Include antialiasing and the corners of a rotated texture.
@@ -272,7 +329,7 @@ function stamp(ctx,x,y,p,erase){
   if(x+radius<=0||y+radius<=0||x-radius>=state.w||y-radius>=state.h)return;
   saveStrokeTiles(ctx,x,y,radius);
   ctx.save();
-  ctx.globalAlpha=state.opacity*alpha;
+  ctx.globalAlpha=state.opacity*alpha*flow;
   ctx.globalCompositeOperation=erase?'destination-out':state.layers[state.selected].alpha?'source-atop':'source-over';
   ctx.translate(x,y);
   const shape=state.brushPreset;
@@ -281,15 +338,14 @@ function stamp(ctx,x,y,p,erase){
     const tip=tintedTip(state.brushTip,state.color), factor=size/Math.max(tip.width,tip.height);
     ctx.drawImage(tip,-tip.width*factor/2,-tip.height*factor/2,tip.width*factor,tip.height*factor);
   }else{
-    const radius=size/2;
-    ctx.fillStyle=state.color;
     if(state.brushHardness<1){
-      const gradient=ctx.createRadialGradient(0,0,radius*state.brushHardness,0,0,radius);
-      gradient.addColorStop(0,state.color);
-      gradient.addColorStop(1,state.color+'00');
-      ctx.fillStyle=gradient;
+      // Reuse the radial tip instead of allocating a gradient for every dense dab.
+      const tip=softRoundTip(),diameter=size*512/510;
+      ctx.drawImage(tip,-diameter/2,-diameter/2,diameter,diameter);
+    }else{
+      ctx.fillStyle=state.color;
+      ctx.beginPath();ctx.arc(0,0,size/2,0,Math.PI*2);ctx.fill();
     }
-    ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill();
   }
   ctx.restore();
 }
@@ -317,7 +373,7 @@ function pointerDown(e){
   // Some devices report zero pressure at contact and only supply positive values on movement.
   if(state.penActive&&p.pressure===0)p.pressure=.2;
   state.drawing=true;state.drawPointerId=e.pointerId;
-  state.start=p;state.last=p;state.strokeRaw=p;state.strokeDistanceToNext=strokeSpacing();
+  state.start=p;state.last=p;state.strokeRaw=p;state.strokeDistanceToNext=strokeSpacing();state.strokePhaseToNext=1;
   ePressure=state.penActive;
   if(state.penActive){
     const status=$('#activeToolStatus'),label=e.pressure>0?'已识别触控笔 · 压感可用':'已识别触控笔 · 等待笔压';
@@ -390,7 +446,7 @@ function finishPointer(){
   const finishedId=state.drawPointerId;
   state.drawing=false;state.drawPointerId=null;state.penActive=false;ePressure=false;
   smudgeStroke=null;
-  state.strokeBefore=null;state.strokeRaw=null;state.strokeDistanceToNext=0;state.pendingStrokePoints=[];
+  state.strokeBefore=null;state.strokeRaw=null;state.strokeDistanceToNext=0;state.strokePhaseToNext=1;state.pendingStrokePoints=[];
   const stage=$('#stage');
   try{if(stage.hasPointerCapture(finishedId))stage.releasePointerCapture(finishedId)}catch{}
   if(state.tool==='crop')renderLayers();
