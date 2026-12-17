@@ -445,6 +445,93 @@ const server = http.createServer((req,res) => {
     assert.equal(await evaluate("state.showCursor===false && $('#showCursor').checked===false"),true,'Cursor preference restored');
     await evaluate(`$('#showCursor').click()`);
     assert.equal(await evaluate(`state.showCursor&&getComputedStyle(state.layers[state.selected].canvas).cursor==='crosshair'`),true,'Cursor restores');
+    await evaluate(`
+      window.testAssert=(value,label)=>{if(!value)throw new Error(label)};
+      window.moveLayer=(dx,dy,type='mouse',withMove=true)=>{
+        setTool('move');const r=$('#canvasWrap').getBoundingClientRect(),z=+$('#canvasWrap').dataset.scale;
+        const x=r.left+r.width/2,y=r.top+r.height/2;
+        const fire=(eventType,cx,cy)=>$('#stage').dispatchEvent(new PointerEvent(eventType,{
+          bubbles:true,cancelable:true,pointerType:type,pointerId:171,clientX:cx,clientY:cy,
+          button:0,buttons:eventType==='pointerup'?0:1,pressure:eventType==='pointerup'?0:.6
+        }));
+        fire('pointerdown',x,y);if(withMove)fire('pointermove',x+dx*z,y+dy*z);fire('pointerup',x+dx*z,y+dy*z);
+      };
+      window.pixels=()=>[...state.layers[state.selected].canvas.getContext('2d').getImageData(0,0,state.w,state.h).data];
+      window.at=(x,y)=>[...state.layers[state.selected].canvas.getContext('2d').getImageData(x,y,1,1).data];
+      window.seed=()=>{
+        newCanvas(256,192,'move-check');
+        const ctx=state.layers[state.selected].canvas.getContext('2d');
+        ctx.fillStyle='red';ctx.fillRect(0,0,30,30);ctx.fillRect(220,160,36,32);
+        ctx.fillStyle='rgba(0,0,255,.5)';ctx.fillRect(100,80,50,50);
+        return pixels();
+      };
+    `);
+    for(const [dx,dy] of [[300,0],[-300,0],[0,250],[0,-250],[137,-131],[-1000000,1000000]]){
+      const result=await evaluate(`
+const before=seed();moveLayer(${dx},${dy});const tiles=state.layers[state.selected].content.tiles.size;moveLayer(${-dx},${-dy});return {equal:JSON.stringify(before)===JSON.stringify(pixels()),tiles,offset:[state.layers[state.selected].content.x,state.layers[state.selected].content.y]}`);
+      assert.equal(result.equal,true,'Round trip '+[dx,dy]);assert.deepEqual(result.offset,[0,0]);assert.ok(result.tiles<=6,'Sparse storage does not expand with travel distance');
+    }
+    console.log('PASS all four edges, diagonal, million-pixel move and lossless return');
+    await evaluate(`seed();state.zoom=1.7;applyView();moveLayer(15,-21,'pen',false);testAssert(state.layers[state.selected].content.x===15&&state.layers[state.selected].content.y===-21,'Zoomed pen down/up commits final position');moveLayer(-15,21,'pen');testAssert(at(5,5)[0]===255,'Pen moves content back');`);
+    console.log('PASS document-space movement at zoom and quick pen down/up');
+    await evaluate(`
+      seed();moveLayer(100,0);setTool('brush');
+      await selectBrush({name:'Solid',hardness:1,spacing:.1,roundness:1,angle:0,pressureSize:false});
+      syncSize(10);syncSmooth(0);state.opacity=1;chooseColor('#00ff00');
+      const r=$('#canvasWrap').getBoundingClientRect(),z=+$('#canvasWrap').dataset.scale;
+      for(const type of ['pointerdown','pointerup'])$('#stage').dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:172,clientX:r.left+150*z,clientY:r.top+50*z,button:0,buttons:type==='pointerup'?0:1}));
+      moveLayer(-100,0);
+      testAssert(at(230,170)[0]===255,'Hidden red pixels return after painting');
+      testAssert(at(50,50)[1]===255,'New paint moves with layer');
+      undo();testAssert(at(150,50)[1]===255&&at(230,170)[3]===0,'Undo movement restores view');
+      undo();testAssert(at(150,50)[3]===0,'Undo painting on translated layer');
+      redo();redo();testAssert(at(230,170)[0]===255&&at(50,50)[1]===255,'Redo preserves hidden and edited pixels');
+    `);
+    console.log('PASS painting while shifted, movement undo/redo and pixel undo/redo');
+    await evaluate(`seed();moveLayer(-120,-80);const ctx=state.layers[state.selected].canvas.getContext('2d');ctx.clearRect(0,0,256,192);moveLayer(120,80);testAssert(at(5,5)[0]===255,'Erasing viewport keeps offscreen pixels');testAssert(at(230,170)[3]===0,'Erasing viewport remains erased');`);
+    console.log('PASS clear/erase visible portion preserves only offscreen data');
+    await evaluate(`
+      seed();moveLayer(400,-300);
+      window.originalDownload=download;download=blob=>window.savedProject=blob;saveProject();download=originalDownload;
+      window.payload=JSON.parse(await savedProject.text());
+      testAssert(payload.version===2&&payload.layers.at(-1).content.tiles.length>0,'Saved project includes hidden tiles');
+      newCanvas(64,64);await loadProjectDocument(payload);
+      testAssert(at(5,5)[3]===0,'Saved fully shifted view restores');
+      moveLayer(-400,300);testAssert(at(5,5)[0]===255&&at(230,170)[0]===255,'Saved hidden pixels move back');
+    `);
+    console.log('PASS project save/reopen preserves fully offscreen layer');
+    await evaluate(`
+      seed();moveLayer(100,0);$('#duplicateLayer').click();
+      testAssert(state.layers.length===3,'Duplicate created');
+      const ctx=state.layers[state.selected].canvas.getContext('2d');ctx.fillStyle='#00ff00';ctx.fillRect(150,50,10,10);
+      moveLayer(-100,0);testAssert(at(230,170)[0]===255&&at(55,55)[1]===255,'Duplicate has hidden data and own edits');
+      state.selected=1;moveLayer(-100,0);testAssert(at(230,170)[0]===255&&at(55,55)[3]===0,'Original unaffected by duplicate edit');
+    `);
+    console.log('PASS duplicate preserves hidden tiles with independent edits');
+    await evaluate(`
+      const oldPng=state.layers[1].canvas.toDataURL();
+      await loadProjectDocument({format:'MOYU',version:1,width:256,height:192,name:'legacy',layers:[{name:'old',visible:true,opacity:1,blend:'source-over',png:oldPng}]});
+      testAssert(at(230,170)[0]===255&&!state.layers[0].content,'Legacy project loads');
+      moveLayer(300,0);moveLayer(-300,0);testAssert(at(230,170)[0]===255,'Legacy layer becomes non-destructive');
+      window.importedReady=false;newCanvas(64,64);
+      importFile(new File([JSON.stringify(payload)],'hidden.moyu',{type:'application/json'}));
+    `);
+    for(let n=0;n<100;n++){if(await evaluate(`state.name==='move-check'&&state.layers.at(-1).content?.x===400`))break;await delay(50)}
+    assert.equal(await evaluate(`state.name==='move-check'&&state.layers.at(-1).content?.x===400`),true,'File import completes with hidden tiles');
+    await evaluate(`moveLayer(-400,300);testAssert(at(230,170)[0]===255,'File import retains hidden pixels');`);
+    await evaluate(`
+      seed();const ctx=state.layers[state.selected].canvas.getContext('2d');
+      const gradient=ctx.createLinearGradient(0,0,256,192);gradient.addColorStop(0,'rgba(12,60,250,.05)');gradient.addColorStop(1,'rgba(230,80,12,.95)');ctx.fillStyle=gradient;ctx.fillRect(10,10,236,172);
+      const before=pixels();for(let i=0;i<5;i++){moveLayer(91,-81);moveLayer(-91,81)}
+      testAssert(JSON.stringify(before)===JSON.stringify(pixels()),'Repeated moves retain semi-transparent pixels exactly');
+      seed();moveLayer(300,0);setTool('crop');
+      const r=$('#canvasWrap').getBoundingClientRect(),z=+$('#canvasWrap').dataset.scale;
+      for(const type of ['pointerdown','pointerup'])$('#stage').dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',pointerId:173,clientX:r.left+(type==='pointerdown'?0:128)*z,clientY:r.top+(type==='pointerdown'?0:128)*z,button:0,buttons:type==='pointerdown'?1:0}));
+      testAssert(state.w===128&&!state.layers[state.selected].content,'Explicit crop keeps existing destructive behavior');
+      undo();testAssert(state.w===256&&state.layers[state.selected].content.x===300,'Undo crop restores full layer content');
+      moveLayer(-300,0);testAssert(at(230,170)[0]===255,'Hidden data restored after crop undo');
+    `);
+    console.log('PASS layer moves across canvas edges, zoom, edits, undo/redo, duplicate, MOYU round trip, legacy import and crop undo');
     assert.deepEqual(errors,[],'No browser runtime exceptions');
     console.log('PASS cursor visibility and persistence; no runtime exceptions');
     if(process.env.STROKE_PREVIEW_PATH){
