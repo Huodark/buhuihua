@@ -194,6 +194,107 @@ const server = http.createServer((req,res) => {
       testAssert(state.history.length===count,'Fingers cannot draw');
     `);
     console.log('PASS palm rejection, pointer lifecycle, canvas stability and finger exclusion');
+    const continuous=await evaluate(`
+      setTool('brush');
+      await selectBrush({name:'连续柔边测试',hardness:0,spacing:.25,roundness:1,angle:0,pressureSize:false});
+      newCanvas(800,512);syncSize(70);syncSmooth(13);state.opacity=.65;
+      const ctx=state.layers[state.selected].canvas.getContext('2d');
+      pen('pointerdown',1001,60,100,.5);
+      for(let x=100;x<=740;x+=40){pen('pointermove',1001,x,100,.5);flushStrokePoints()}
+      pen('pointerup',1001,740,100,0);
+      const values=[];for(let x=120;x<680;x++)values.push(alphaAt(x,100));
+      testAssert(Math.min(...values)>150,'Fast soft stroke has no centreline gaps');
+      testAssert(Math.max(...values)-Math.min(...values)<=2,'Joins do not create repeated dark dabs');
+      const drawn=ctx.canvas.toDataURL();undo();testAssert(alphaAt(300,100)===0,'Continuous stroke undoes');
+      redo();testAssert(ctx.canvas.toDataURL()===drawn,'Continuous stroke redoes exactly');
+      newCanvas(512,512);syncSize(18);syncSmooth(0);state.opacity=1;
+      $('#addLayer').click();const layers=state.layers.length;
+      pen('pointerdown',1002,100,100,.7);pen('pointermove',1002,160,100,.7);
+      // Missing pointerup must not swallow the first undo click.
+      $('[data-action="undo"]').click();
+      testAssert(state.layers.length===layers&&alphaAt(130,100)===0,'First click removes only new layer stroke');
+      $('[data-action="undo"]').click();testAssert(state.layers.length===layers-1,'Second click removes empty new layer');
+      redo();testAssert(state.layers.length===layers&&alphaAt(130,100)===0,'Redo adds empty layer first');
+      redo();testAssert(alphaAt(130,100)>0,'Next redo restores stroke');
+      newCanvas(512,512);syncSize(2);syncSmooth(0);const hits=[];
+      for(let i=0;i<120;i++){
+        const x=200+(i%12)*4,y=200+Math.floor(i/12)*4;
+        pen('pointerdown',1003,x,y,.6);
+        $('#stage').dispatchEvent(new PointerEvent('lostpointercapture',{bubbles:true,pointerId:1003,pointerType:'pen'}));
+        pen('pointermove',1003,x+1,y,.7);pen('pointerup',1003,x+1,y,0);
+        hits.push(alphaAt(x,y)>0);
+      }
+      testAssert(hits.every(Boolean),'All dense repeated contacts survive delayed capture loss');
+      testAssert(state.history.length===35,'Dense contacts remain independent history entries');
+      return {minAlpha:Math.min(...values),maxAlpha:Math.max(...values),denseContacts:hits.length};
+    `);
+    console.log('PASS continuous soft coverage, new-layer undo clicks and dense contacts',continuous);
+    await evaluate(`
+      newCanvas(512,512);syncSize(8);syncSmooth(0);
+      window.stylusTouch=(type,id,x,y,kind='stylus')=>{
+        const rect=$('#canvasWrap').getBoundingClientRect(),z=+$('#canvasWrap').dataset.scale;
+        const event=new Event(type,{bubbles:true,cancelable:true});
+        Object.defineProperty(event,'changedTouches',{value:[{identifier:id,touchType:kind,force:.6,
+          clientX:rect.left+x*z,clientY:rect.top+y*z,target:state.layers[state.selected].canvas}]});
+        state.layers[state.selected].canvas.dispatchEvent(event);
+      };
+      for(let i=0;i<20;i++){
+        const x=80+i*12;
+        stylusTouch('touchstart',i,x,120);stylusTouch('touchend',i,x,120);
+      }
+      await new Promise(resolve=>setTimeout(resolve,80));
+      testAssert(state.history.length===20,'Touch-only explicit stylus taps each recorded once');
+      for(let i=0;i<20;i++)testAssert(alphaAt(80+i*12,120)>0,'Fallback contact visible '+i);
+      newCanvas(512,512);
+      pen('pointerdown',1004,80,160,.6);stylusTouch('touchstart',70,80,160);
+      pen('pointerup',1004,80,160,0);stylusTouch('touchend',70,80,160);
+      await new Promise(resolve=>setTimeout(resolve,80));
+      testAssert(state.history.length===1,'Native pointer and stylus Touch do not double stamp');
+      stylusTouch('touchstart',71,120,160);stylusTouch('touchend',71,120,160);
+      await new Promise(resolve=>setTimeout(resolve,80));
+      testAssert(state.history.length===2&&alphaAt(120,160)>0,'Touch-only contact after native contact is retained');
+      stylusTouch('touchstart',72,160,160,'direct');stylusTouch('touchend',72,160,160,'direct');
+      await new Promise(resolve=>setTimeout(resolve,50));
+      testAssert(state.history.length===2&&alphaAt(160,160)===0,'Direct finger touch cannot draw');
+      pen('pointerdown',1005,200,160,.6);stylusTouch('touchstart',73,200,160);stylusTouch('touchend',73,200,160);
+      await new Promise(resolve=>setTimeout(resolve,80));
+      testAssert(!state.drawing&&state.history.length===3,'Stylus touchup completes native contact with missing pointerup');
+    `);
+    console.log('PASS explicit stylus fallback, native event deduplication and finger exclusion');
+    const roundEdges=await evaluate(`
+      setTool('brush');await selectBrush({name:'柔边压感边缘测试',hardness:0,spacing:.25,roundness:1,angle:0,pressureSize:true});
+      newCanvas(1600,1100);syncSize(70);syncSmooth(13);state.opacity=.6;
+      const start=performance.now();
+      pen('pointerdown',1010,80,80,.1);
+      for(let i=1;i<=60;i++){
+        pen('pointermove',1010,80+i*20,80+i*10+Math.sin(i/10)*60,.1+.8*Math.sin(i/60*Math.PI));
+        flushStrokePoints();
+      }
+      pen('pointerup',1010,1280,680,0);
+      const elapsed=Math.round(performance.now()-start);
+      testAssert(alphaAt(400,300)>0,'Curved pressure stroke stays connected');
+      const canvas=state.layers[state.selected].canvas,painted=canvas.toDataURL();
+      undo();testAssert(alphaAt(400,300)===0,'Pressure stroke undo clears');redo();
+      testAssert(canvas.toDataURL()===painted,'Pressure stroke redo exact');
+      state.layers[state.selected].alpha=true;chooseColor('#ff0000');
+      pen('pointerdown',1011,400,300,.9);pen('pointermove',1011,450,320,.9);pen('pointerup',1011,450,320,0);
+      testAssert(alphaAt(470,250)===0,'Round alpha lock keeps transparent pixels');
+      undo();testAssert(canvas.toDataURL()===painted,'Alpha lock stroke undoes');
+      state.layers[state.selected].alpha=false;
+      setTool('eraser');await selectBrush({name:'柔边橡皮测试',hardness:0,spacing:.25,roundness:1,angle:0,pressureSize:false});
+      syncSize(70);syncSmooth(0);state.opacity=.5;
+      const before=alphaAt(400,300);
+      pen('pointerdown',1012,320,300,1);pen('pointermove',1012,500,300,1);pen('pointerup',1012,500,300,0);
+      testAssert(alphaAt(400,300)<before,'Soft eraser removes coverage');undo();
+      testAssert(canvas.toDataURL()===painted,'Soft eraser undo exact');
+      setTool('brush');newCanvas(512,512);syncSize(1);syncSmooth(0);state.opacity=1;
+      pen('pointerdown',1013,100,100,.04);pen('pointerup',1013,100,100,0);
+      testAssert(alphaAt(100,100)>0,'One-pixel light contact visible at pixel corner');
+      return {curvedStrokeMs:elapsed};
+    `);
+    console.log('PASS pressure curve, soft eraser, alpha lock, tiny contact and large canvas',roundEdges);
+
+
     await evaluate(`
       newCanvas(512,512);syncSize(32);syncSmooth(0);chooseColor('#222222');
       const alpha=()=>state.layers[state.selected].canvas.getContext('2d').getImageData(0,0,512,512).data.some((v,i)=>i%4===3&&v);
@@ -208,7 +309,7 @@ const server = http.createServer((req,res) => {
       testAssert(alphaAt(80,80)>0&&alphaAt(160,80)>0,'Cancel does not block next pen contact');
       pen('pointerdown',902,240,80,.8);
       $('#stage').dispatchEvent(new PointerEvent('lostpointercapture',{bubbles:true,pointerId:902,pointerType:'pen'}));
-      testAssert(!state.drawing,'Lost capture terminates synthetic stroke');
+      testAssert(state.drawing,'Capture loss preserves active contact until up or next down');
       pen('pointerdown',903,320,80,.8);pen('pointerup',903,320,80,0);
       testAssert(alphaAt(320,80)>0,'Next contact works after lost capture');
       setTool('eraser');await selectBrush({name:'测试橡皮',hardness:1,spacing:.1,roundness:1,angle:0,pressureSize:false});syncSize(40);state.opacity=1;
@@ -346,6 +447,27 @@ const server = http.createServer((req,res) => {
     assert.equal(await evaluate(`state.showCursor&&getComputedStyle(state.layers[state.selected].canvas).cursor==='crosshair'`),true,'Cursor restores');
     assert.deepEqual(errors,[],'No browser runtime exceptions');
     console.log('PASS cursor visibility and persistence; no runtime exceptions');
+    if(process.env.STROKE_PREVIEW_PATH){
+      const preview=await evaluate(`
+        const pen=(type,id,x,y,pressure)=>{
+          const r=$('#canvasWrap').getBoundingClientRect(),z=+$('#canvasWrap').dataset.scale;
+          $('#stage').dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerId:id,
+            pointerType:'pen',button:0,buttons:type==='pointerup'?0:1,pressure,clientX:r.left+x*z,clientY:r.top+y*z}));
+        };
+        newCanvas(1000,700);setTool('brush');chooseColor('#303934');
+        await selectBrush({name:'柔边圆',hardness:0,spacing:.25,roundness:1,angle:0,pressureSize:false});
+        syncSize(70);syncSmooth(13);state.opacity=.85;
+        pen('pointerdown',2000,90,90,.7);
+        for(let i=1;i<=18;i++)pen('pointermove',2000,90+i*44,90+350*Math.sin(i/18*Math.PI/2),.7);
+        pen('pointerup',2000,882,440,0);
+        state.opacity=.35;
+        pen('pointerdown',2001,90,540,.7);pen('pointermove',2001,900,540,.7);pen('pointerup',2001,900,540,0);
+        syncSize(8);state.opacity=1;
+        for(let i=0;i<45;i++){const x=90+i*18;pen('pointerdown',2002,x,630,.5);pen('pointerup',2002,x,630,0)}
+        return composite().toDataURL('image/png');
+      `);
+      fs.writeFileSync(process.env.STROKE_PREVIEW_PATH,Buffer.from(preview.split(',')[1],'base64'));
+    }
     if(process.env.SCREENSHOT_PATH){
       const shot=await command('Page.captureScreenshot',{format:'png'});
       fs.writeFileSync(process.env.SCREENSHOT_PATH,Buffer.from(shot.data,'base64'));
