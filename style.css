@@ -103,3 +103,14 @@
 #canvasCursor .cursor-light { stroke:#fff; stroke-width:3; }
 #canvasCursor .cursor-dark { stroke:#161b18; stroke-width:1; }
 .custom-canvas-cursor, .custom-canvas-cursor .canvas-wrap, .custom-canvas-cursor .canvas-stack, .custom-canvas-cursor .layer-canvas, .custom-canvas-cursor .stage-hint, .custom-canvas-cursor .symmetry-guide { cursor:none !important; }
+
+/* Layer reorder and Procreate-style multi-selection */
+.layer-item{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.layer-item.in-group{margin-left:14px;padding-left:8px;border-left:2px solid #e4ece5;border-top-left-radius:0;border-bottom-left-radius:0}
+.layer-item.multi-selected{background:#dcebdd;border-color:#8eb69a;box-shadow:inset 3px 0 #4b805b}
+.layer-item.reordering{opacity:.48;outline:1px dashed #578365}
+.layer-item.drop-target{border-top:2px solid #4e805e}
+.layer-group{display:flex;align-items:center;gap:7px;min-height:36px;padding:4px 7px;border-radius:8px;background:#f0f3ef;color:#596b5e;font-size:10px;font-weight:650;user-select:none}
+.layer-group button{border:0;background:transparent;color:#718078;padding:3px;cursor:pointer}
+.layer-group .group-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layer-group .group-count{color:#89958b;font-size:9px}

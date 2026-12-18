@@ -60,8 +60,8 @@ function updateLayerMove(layer,e){
 }
 function projectLayerData(layer){
   syncLayerContent(layer);
-  const {name,visible,opacity,blend,type,alpha,reference,clip}=layer;
-  const result={name,visible,opacity,blend,type,alpha,reference,clip,png:layer.canvas.toDataURL('image/png')};
+  const {name,visible,opacity,blend,type,alpha,reference,clip,groupId,groupName}=layer;
+  const result={name,visible,opacity,blend,type,alpha,reference,clip,groupId,groupName,png:layer.canvas.toDataURL('image/png')};
   if(layer.content){
     const {x,y,tiles}=layer.content;
     result.content={tileSize:layerContentTileSize,x,y,tiles:[...tiles.values()].map(tile=>(
@@ -83,7 +83,7 @@ async function loadProjectDocument(data){
     const layer=mkLayer(item.name,item.type);
     layer.canvas.width=data.width;layer.canvas.height=data.height;
     layer.visible=item.visible!==false;layer.opacity=item.opacity??1;layer.blend=validBlend(item.blend);
-    layer.alpha=!!item.alpha;layer.reference=!!item.reference;layer.clip=!!item.clip;
+    layer.alpha=!!item.alpha;layer.reference=!!item.reference;layer.clip=!!item.clip;layer.groupId=item.groupId||null;layer.groupName=item.groupName||null;
     if(item.content){
       const content=item.content,size=layerContentTileSize;
       if(content.tileSize!==size||!Number.isSafeInteger(content.x)||!Number.isSafeInteger(content.y)||!Array.isArray(content.tiles))
@@ -108,5 +108,5 @@ async function loadProjectDocument(data){
   // Commit only after every image has decoded, avoiding incomplete editable layers.
   settleActiveStroke();
   state.w=data.width;state.h=data.height;state.name=data.name||'未命名作品';state.layers=layers;
-  state.selected=layers.length-1;resetHistory();renderLayers();syncLayerControls();
+  state.selected=layers.length-1;state.multiSelected=[];state.collapsedGroups=new Set();resetHistory();renderLayers();syncLayerControls();
 }
