@@ -114,3 +114,8 @@
 .layer-group button{border:0;background:transparent;color:#718078;padding:3px;cursor:pointer}
 .layer-group .group-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .layer-group .group-count{color:#89958b;font-size:9px}
+
+/* Clipped layers keep their raw pixels on hidden editable canvases. */
+.clipping-surface{pointer-events:none}
+.layer-item.is-clipped .layer-thumb{border-left:3px solid #79a68a}
+#clippingToggle:disabled{opacity:.45;cursor:default}

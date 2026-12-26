@@ -532,6 +532,99 @@ const before=seed();moveLayer(${dx},${dy});const tiles=state.layers[state.select
       moveLayer(-300,0);testAssert(at(230,170)[0]===255,'Hidden data restored after crop undo');
     `);
     console.log('PASS layer moves across canvas edges, zoom, edits, undo/redo, duplicate, MOYU round trip, legacy import and crop undo');
+    await evaluate(`
+      window.clipPixel=(canvas,x,y)=>[...canvas.getContext('2d').getImageData(x,y,1,1).data];
+      window.clipSetup=()=>{
+        newCanvas(256,192,'剪辑检查');state.layers[0].visible=false;
+        const base=state.layers[1];base.name='底色';
+        const ctx=base.canvas.getContext('2d');ctx.fillStyle='#ff0000';ctx.fillRect(32,32,96,112);
+        state.layers.push(mkLayer('剪辑上色'));state.selected=2;renderLayers();syncLayerControls();
+        return {base,top:state.layers[2]};
+      };
+      const {base,top}=clipSetup();top.canvas.getContext('2d').fillStyle='#0000ff';top.canvas.getContext('2d').fillRect(0,0,256,192);
+      $('#clippingToggle').click();
+      testAssert(top.clip&&$('#clippingToggle').getAttribute('aria-pressed')==='true','Clipping button activates');
+      testAssert(clipPixel(composite(),50,60)[2]===255&&clipPixel(composite(),200,60)[3]===0,'Only overlap displays');
+      testAssert(clipPixel(top.canvas,200,60)[3]===255,'Off-mask raw paint stays intact');
+      testAssert(top.canvas.isConnected&&getComputedStyle(top.canvas).display==='none','Editable source remains attached and hidden');
+      testAssert($('#canvasStack .clipping-surface')&&clipPixel($('#canvasStack .clipping-surface'),200,60)[3]===0,'Visible preview is clipped');
+      undo();testAssert(!state.layers[2].clip&&clipPixel(composite(),200,60)[2]===255,'Undo toggle restores full painting');
+      redo();testAssert(state.layers[2].clip&&clipPixel(composite(),200,60)[3]===0,'Redo toggle reapplies masking');
+      $('#clippingToggle').click();testAssert(clipPixel(composite(),200,60)[2]===255,'Disable reveals retained data');
+      $('#clippingToggle').click();
+      state.selected=0;syncLayerControls();testAssert($('#clippingToggle').disabled,'Bottom layer cannot activate clipping');
+      state.selected=2;moveLayer(30,0);testAssert(clipPixel(composite(),200,60)[3]===0,'Mask movement remains clipped');
+      state.selected=1;moveLayer(80,0);testAssert(clipPixel(composite(),50,60)[3]===0&&clipPixel(composite(),150,60)[2]===255,'Base movement updates clipping');
+      undo();testAssert(clipPixel(composite(),50,60)[2]===255,'Base move undo updates preview');
+      const run=$('#canvasStack .clipping-surface');testAssert(clipPixel(run,50,60)[2]===255,'Displayed pixels follow undo');
+      state.layers[1].visible=false;renderLayers();testAssert(clipPixel(composite(),50,60)[3]===0,'Hidden base hides its clipped stack');
+    `);
+    console.log('PASS clipping toggle, non-destructive pixels, DOM preview, base movement, visibility and undo/redo');
+    await evaluate(`
+      const {base,top}=clipSetup();base.canvas.getContext('2d').clearRect(0,0,256,192);
+      base.canvas.getContext('2d').fillStyle='rgba(255,0,0,.5)';base.canvas.getContext('2d').fillRect(32,32,96,112);base.opacity=.5;
+      top.clip=true;top.canvas.getContext('2d').fillStyle='#0000ff';top.canvas.getContext('2d').fillRect(0,0,256,192);
+      const another=mkLayer('第二张剪辑');another.clip=true;another.canvas.getContext('2d').fillStyle='#00ff00';another.canvas.getContext('2d').fillRect(64,0,192,192);state.layers.push(another);renderLayers();
+      const inside=clipPixel(composite(),80,60),outside=clipPixel(composite(),200,60);
+      testAssert(inside[1]>250&&Math.abs(inside[3]-64)<=1&&outside[3]===0,'Consecutive masks share base and apply alpha exactly once');
+      testAssert(clipPixel($('#canvasStack .clipping-surface'),80,60)[3]===128,'Preview stores base alpha once');
+      another.visible=false;top.blend='multiply';renderLayers();const mixed=clipPixel(composite(),50,60);
+      testAssert(mixed[0]<3&&mixed[1]<3&&mixed[2]<3&&Math.abs(mixed[3]-64)<=1,'Clipped multiply uses base color and alpha');
+      base.canvas.getContext('2d').clearRect(0,0,256,192);renderLayers();testAssert(clipPixel(composite(),50,60)[3]===0,'Empty base shows no clipped content');
+      top.groupId='different-group';renderLayers();testAssert(clippingBase(2)===null&&clipPixel(composite(),50,60)[2]===255,'Clipping does not cross group boundary');
+      top.groupId=null;state.layers=[top];state.selected=0;renderLayers();testAssert(clipPixel(composite(),200,60)[2]===255,'Mask at bottom displays as ordinary layer');
+    `);
+    console.log('PASS shared base, half-transparent edges, multiply, empty base and group boundaries');
+    await evaluate(`
+      clipSetup();$('#clippingToggle').click();
+      await selectBrush({name:'剪辑测试硬圆',hardness:1,spacing:.2,roundness:1,angle:0,pressureSize:false});
+      setTool('brush');syncSize(18);syncSmooth(0);state.opacity=1;chooseColor('#0000ff');
+      window.clipPen=(type,id,x,y)=>{
+        const r=$('#canvasWrap').getBoundingClientRect(),z=+$('#canvasWrap').dataset.scale;
+        $('#stage').dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerId:id,pointerType:'pen',pressure:type==='pointerup'?0:1,button:0,buttons:type==='pointerup'?0:1,clientX:r.left+x*z,clientY:r.top+y*z}));
+      };
+      clipPen('pointerdown',3100,50,60);clipPen('pointermove',3100,205,60);flushStrokePoints();
+      testAssert(clipPixel($('#canvasStack .clipping-surface'),80,60)[2]===255&&clipPixel($('#canvasStack .clipping-surface'),200,60)[3]===0,'Live Pencil stroke clips before up');
+      clipPen('pointerup',3100,205,60);testAssert(clipPixel(state.layers[2].canvas,200,60)[3]>0,'Live stroke retains pixels outside base');
+      undo();testAssert(clipPixel(composite(),80,60)[0]===255,'Undo paint updates clipping preview');
+      redo();testAssert(clipPixel(composite(),80,60)[2]===255,'Redo paint updates clipping preview');
+      state.selected=1;setTool('eraser');syncSize(32);state.opacity=1;
+      await selectBrush({name:'测试硬橡皮',hardness:1,spacing:.2,roundness:1,angle:0,pressureSize:false});
+      clipPen('pointerdown',3101,80,60);clipPen('pointerup',3101,80,60);
+      testAssert(clipPixel($('#canvasStack .clipping-surface'),80,60)[3]===0,'Erasing base removes clip coverage immediately');
+      undo();testAssert(clipPixel($('#canvasStack .clipping-surface'),80,60)[2]===255,'Undo base eraser restores clipped coverage');
+      for(let i=0;i<35;i++){state.selected=2;setTool('brush');clipPen('pointerdown',3200,42+i*2,100);clipPen('pointerup',3200,42+i*2,100)}
+      testAssert(!state.drawing,'Rapid clipped strokes complete');
+      state.selected=2;$('#duplicateLayer').click();testAssert(state.layers[3].clip,'Duplicate keeps clipping flag');
+      const project={format:'MOYU',version:2,width:state.w,height:state.h,name:state.name,layers:state.layers.map(projectLayerData)};
+      await loadProjectDocument(JSON.parse(JSON.stringify(project)));
+      testAssert(state.layers[2].clip&&state.layers[3].clip&&clipPixel(composite(),200,60)[3]===0,'Saved/reopened engineering preserves clip pixels');
+      state.selected=2;$('#clippingToggle').click();testAssert(clipPixel(state.layers[2].canvas,200,60)[3]>0,'Saved raw off-mask pixels remain recoverable');
+      $('#clippingToggle').click();
+    `);
+    console.log('PASS live pen clipping, erasing base, rapid contacts, duplicate and project round trip');
+    await evaluate(`
+      const {top}=clipSetup();top.canvas.getContext('2d').fillStyle='#0000ff';top.canvas.getContext('2d').fillRect(0,0,256,192);$('#clippingToggle').click();
+      const original=download;
+      for(const type of ['png','jpeg']){
+        let exported;download=blob=>exported=blob;exportImage(type);
+        for(let i=0;i<80&&!exported;i++)await new Promise(r=>setTimeout(r,10));
+        testAssert(exported?.type==='image/'+type,'Correct clipped image MIME '+type);
+        const image=await createImageBitmap(exported),c=document.createElement('canvas');c.width=256;c.height=192;c.getContext('2d').drawImage(image,0,0);image.close();
+        const inside=clipPixel(c,50,60),outside=clipPixel(c,200,60);
+        testAssert(inside[2]>240&&inside[0]<20,'Exported overlap is blue '+type);
+        testAssert(type==='png'?outside[3]===0:outside[0]>245&&outside[1]>245&&outside[2]>245,'Export clips off-mask paint '+type);
+      }
+      download=original;
+      while(state.timelapseCaptureBusy)await new Promise(r=>setTimeout(r,10));
+      state.timelapseForcePending=false;state.timelapseFrames=[];captureTimelapseFrame(true);
+      while(state.timelapseCaptureBusy)await new Promise(r=>setTimeout(r,10));
+      const image=await createImageBitmap(state.timelapseFrames.at(-1)),c=document.createElement('canvas');c.width=256;c.height=192;c.getContext('2d').drawImage(image,0,0);image.close();
+      testAssert(clipPixel(c,50,60)[2]>240&&clipPixel(c,200,60)[2]<20,'New timelapse frames use clipped composite');
+      setTool('eyedropper');clipPen('pointerdown',3500,50,60);clipPen('pointerup',3500,50,60);testAssert(state.color==='#0000ff','Eyedropper reads clipped composite');
+      setTool('brush');renderLayers();
+    `);
+    console.log('PASS clipping PNG/JPEG exports, timelapse frames and eyedropper');
     assert.deepEqual(errors,[],'No browser runtime exceptions');
     console.log('PASS cursor visibility and persistence; no runtime exceptions');
     if(process.env.STROKE_PREVIEW_PATH){
