@@ -625,6 +625,122 @@ const before=seed();moveLayer(${dx},${dy});const tiles=state.layers[state.select
       setTool('brush');renderLayers();
     `);
     console.log('PASS clipping PNG/JPEG exports, timelapse frames and eyedropper');
+
+    const liquifyReport=await evaluate(`
+      const L=()=>state.layers[state.selected], bytes=()=>L().canvas.getContext('2d').getImageData(0,0,state.w,state.h).data;
+      const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+      const event=(type,id,x,y)=>{
+        const rect=$('#canvasWrap').getBoundingClientRect(),z=Number($('#canvasWrap').dataset.scale);
+        $('#stage').dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'pen',pointerId:id,
+          button:0,buttons:type==='pointerup'?0:1,pressure:type==='pointerup'?0:.6,clientX:rect.left+x*z,clientY:rect.top+y*z}));
+      };
+      const fixture=()=>{
+        newCanvas(320,240);setTool('liquify');syncSize(65);$('#liquifyModeSelect').value='push';$('#liquifyScopeSelect').value='layer';
+        const ctx=L().canvas.getContext('2d');ctx.fillStyle='#287bce';ctx.fillRect(119,25,3,190);
+        ctx.fillStyle='#ed3d37';ctx.fillRect(10,10,8,8);return new Uint8ClampedArray(bytes());
+      };
+      const drag=(id,parts=1,mode='push',up=true)=>{
+        $('#liquifyModeSelect').value=mode;
+        event('pointerdown',id,120,120);
+        for(let i=1;i<=parts;i++)event('pointermove',id,120+60*i/parts,120);
+        if(up)event('pointerup',id,180,120);
+      };
+      const center=()=>{const p=bytes();let total=0,x=0;for(let y=80;y<160;y++)for(let j=50;j<250;j++){const a=p[(y*320+j)*4+3];total+=a;x+=j*a}return x/total};
+      let original=fixture();const before=center(),history=state.history.length;drag(4000);
+      const warped=new Uint8ClampedArray(bytes());testAssert(center()>before+10,'Push moves line in stroke direction');
+      testAssert(state.history.length===history+1,'One history record per liquify gesture');
+      for(let y=80;y<160;y++){
+        let visible=false;for(let x=50;x<250;x++)if(warped[(y*320+x)*4+3]>80)visible=true;
+        testAssert(visible,'Liquify preserves continuous ink through every scanline');
+      }
+      for(let y=0;y<240;y++)for(let x=0;x<320;x++){
+        const i=(y*320+x)*4;if(warped[i+3]>25&&warped[i+2]>100){
+          const tolerance=Math.ceil(255/warped[i+3])+1;
+          testAssert(Math.abs(warped[i]-40)<=tolerance&&Math.abs(warped[i+1]-123)<=tolerance&&Math.abs(warped[i+2]-206)<=tolerance,'Transparent edges preserve original ink color within canvas alpha quantization');
+        }
+        if(x<30||y<30||y>210)for(let c=0;c<4;c++)testAssert(warped[i+c]===original[i+c],'Pixels outside brush remain byte-exact');
+      }
+      undo();testAssert(same(bytes(),original),'Liquify undo restores exact pixels');redo();testAssert(same(bytes(),warped),'Liquify redo restores exact result');
+      fixture();drag(4001,100);const dense=new Uint8ClampedArray(bytes());
+      const eventDifference=dense.reduce((m,v,i)=>Math.max(m,Math.abs(v-warped[i])),0);
+      testAssert(eventDifference<=1,'Liquify strength independent of pointer event density');
+      fixture();event('pointerdown',4002,120,120);event('pointerup',4002,180,120);
+      testAssert(same(bytes(),warped),'Fast down/up without moves processes full final path');
+      fixture();event('pointerdown',4003,120,120);event('pointermove',4003,180,120);event('pointercancel',4003,0,0);
+      testAssert(same(bytes(),warped),'Cancellation uses last real contact without warping toward zero');
+      fixture();drag(4004,8,'push',false);setTool('brush');testAssert(same(bytes(),warped)&&!liquifyStroke,'Tool switch flushes deformation and releases gesture');
+      fixture();const noMove=state.history.length;event('pointerdown',4005,120,120);event('pointerup',4005,120,120);
+      testAssert(state.history.length===noMove,'Stationary push does not consume undo');
+      const radial=(mode,id)=>{
+        fixture();const ctx=L().canvas.getContext('2d');ctx.clearRect(0,0,320,240);
+        ctx.strokeStyle='#287bce';ctx.lineWidth=3;ctx.beginPath();ctx.arc(150,120,25,0,Math.PI*2);ctx.stroke();
+        $('#liquifyModeSelect').value=mode;event('pointerdown',id,149,120);
+        for(let i=0;i<24;i++){const x=i%2?149:151;event('pointermove',id,x,120)}
+        event('pointerup',id,149,120);let sum=0,total=0;const p=bytes();
+        for(let y=50;y<190;y++)for(let x=80;x<220;x++){const a=p[(y*320+x)*4+3];sum+=Math.hypot(x-150,y-120)*a;total+=a}return sum/total;
+      };
+      const expanded=radial('pull',4006),compressed=radial('compress',4007);
+      testAssert(expanded>28&&compressed<23,'Stretch expands radially and compression contracts radially: '+expanded+', '+compressed);
+      fixture();const base=L();base.groupId='liquify-test';base.groupName='Liquify test';
+      const second=mkLayer('Second group layer');second.groupId=base.groupId;second.groupName=base.groupName;
+      second.canvas.getContext('2d').drawImage(base.canvas,0,0);state.layers.push(second);state.selected=2;renderLayers();
+      $('#liquifyScopeSelect').value='group';drag(4008,5);
+      testAssert(same(base.canvas.getContext('2d').getImageData(0,0,320,240).data,bytes()),'Group members receive identical deformation field');
+      testAssert(same(bytes(),warped),'Group mode matches single layer transformation');
+      const payload={format:'MOYU',version:2,width:320,height:240,name:'Liquify',layers:state.layers.map(projectLayerData)};
+      await loadProjectDocument(payload);testAssert(state.layers.length===3&&L().groupId==='liquify-test'&&same(bytes(),warped),'Project roundtrip retains group and liquified pixels');
+      original=fixture();const clipped=mkLayer('Clipped color');clipped.clip=true;clipped.canvas.getContext('2d').fillStyle='#00cc66';clipped.canvas.getContext('2d').fillRect(0,0,320,240);
+      state.layers.push(clipped);renderLayers();drag(4009,5);
+      const flat=composite().getContext('2d').getImageData(0,0,320,240).data,pixels=bytes();
+      let checked=0;for(let y=80;y<160;y++)for(let x=130;x<190;x++)if(pixels[(y*320+x)*4+3]>230){
+        const i=(y*320+x)*4,a=pixels[i+3]/255;testAssert(Math.abs(flat[i]-(255-pixels[i+3]))<=2&&Math.abs(flat[i+1]-(204*a+255*(1-a)))<=2,'Clipping composite follows liquified base immediately');checked++;
+      }
+      testAssert(checked>20,'Clipping test observes displaced opaque ink');
+      fixture();const edge=L().canvas.getContext('2d');edge.fillStyle='#287bce';edge.fillRect(0,0,320,240);
+      event('pointerdown',4010,2,2);event('pointermove',4010,45,2);event('pointerup',4010,45,2);
+      testAssert(bytes().every(Number.isFinite),'Canvas-edge sampling produces finite pixels');
+
+      fixture();drag(4011,4,'push',false);flushLiquify();
+      testAssert(!same(bytes(),original)&&state.drawing,'Liquify preview is visible before pen lift');
+      event('pointerup',4011,180,120);undo();testAssert(same(bytes(),original),'Preview remains one undoable gesture');
+      fixture();drag(4012,4,'push',false);
+      const hoverRect=$('#canvasWrap').getBoundingClientRect(),hoverScale=Number($('#canvasWrap').dataset.scale);
+      $('#stage').dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'pen',pointerId:4012,buttons:0,pressure:0,
+        clientX:hoverRect.left+40*hoverScale,clientY:hoverRect.top+40*hoverScale}));
+      testAssert(!state.drawing&&same(bytes(),warped),'Lost pen-up finishes on hover without drawing to hover position');
+      newCanvas(1600,1100);setTool('liquify');syncSize(120);$('#liquifyModeSelect').value='push';
+      const performanceCtx=L().canvas.getContext('2d');performanceCtx.fillStyle='#287bce';performanceCtx.fillRect(700,100,4,900);
+      const started=performance.now();event('pointerdown',4013,700,500);
+      for(let i=1;i<=12;i++){event('pointermove',4013,700+i*10,500+i*3);flushLiquify()}
+      event('pointerup',4013,820,536);
+      const desktopPreviewMs=Math.round(performance.now()-started);
+      testAssert(!state.drawing&&!liquifyStroke,'Default-sized document releases liquify resources after pen lift');
+      return {eventDifference,expanded,compressed,desktopPreviewMs};
+
+    `);
+    console.log('PASS liquify continuous ink, premultiplied alpha, event density, release/cancel, undo, groups, project and clipping',liquifyReport);
+
+
+    if(process.env.LIQUIFY_PREVIEW_PATH){
+      const preview=await evaluate(`
+        newCanvas(500,360);setTool('liquify');syncSize(95);
+        const layer=state.layers[state.selected],ctx=layer.canvas.getContext('2d');
+        ctx.strokeStyle='#287bce';ctx.lineWidth=2;
+        for(let x=25;x<500;x+=20){ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,340);ctx.stroke()}
+        for(let y=20;y<360;y+=20){ctx.beginPath();ctx.moveTo(25,y);ctx.lineTo(475,y);ctx.stroke()}
+        ctx.strokeStyle='#ed3d37';ctx.lineWidth=5;ctx.beginPath();ctx.arc(250,180,65,0,Math.PI*2);ctx.stroke();
+        const output=document.createElement('canvas');output.width=1040;output.height=410;
+        const paint=output.getContext('2d');paint.fillStyle='#ffffff';paint.fillRect(0,0,1040,410);
+        paint.fillStyle='#222222';paint.font='18px sans-serif';paint.fillText('Before',20,26);paint.fillText('After push',540,26);
+        paint.drawImage(layer.canvas,10,40);
+        const r=$('#canvasWrap').getBoundingClientRect(),z=Number($('#canvasWrap').dataset.scale);
+        const event=(type,x,y)=>$('#stage').dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'pen',pointerId:4100,button:0,buttons:type==='pointerup'?0:1,pressure:.6,clientX:r.left+x*z,clientY:r.top+y*z}));
+        event('pointerdown',230,180);event('pointermove',330,210);event('pointerup',330,210);
+        paint.drawImage(layer.canvas,530,40);return output.toDataURL('image/png');
+      `);
+      fs.writeFileSync(process.env.LIQUIFY_PREVIEW_PATH,Buffer.from(preview.split(',')[1],'base64'));
+    }
+
     assert.deepEqual(errors,[],'No browser runtime exceptions');
     console.log('PASS cursor visibility and persistence; no runtime exceptions');
     if(process.env.STROKE_PREVIEW_PATH){

@@ -141,6 +141,7 @@ function createLayerGroup(){
 }
 function escapeHtml(x){return x.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function syncLayerControls(){
+  syncLiquifyScope();
   const layer=state.layers[state.selected];if(!layer)return;
   for(const [id,key] of [['alphaLock','alpha'],['referenceToggle','reference'],['clippingToggle','clip']]){
     const button=$('#'+id),active=key==='clip'?!!layer.clip&&!!clippingBase(state.selected):!!layer[key];
@@ -355,7 +356,6 @@ function stamp(ctx,x,y,p,erase,flow=1){
   ctx.restore();
 }
 let ePressure=false;
-function applyLiquify(layer,a,b,mode='push'){let ctx=layer.canvas.getContext('2d'),r=Math.max(4,state.size),x0=Math.max(0,Math.floor(Math.min(a.x,b.x)-r)),y0=Math.max(0,Math.floor(Math.min(a.y,b.y)-r)),x1=Math.min(state.w,Math.ceil(Math.max(a.x,b.x)+r)),y1=Math.min(state.h,Math.ceil(Math.max(a.y,b.y)+r)),w=x1-x0,h=y1-y0;if(w<1||h<1)return;let src=ctx.getImageData(x0,y0,w,h),out=ctx.createImageData(w,h),dx=b.x-a.x,dy=b.y-a.y;if(mode==='pull'){dx=-dx;dy=-dy}if(mode==='compress'){dx=(a.x-b.x)*.18;dy=(a.y-b.y)*.18}for(let y=0;y<h;y++)for(let x=0;x<w;x++){let px=x+x0,py=y+y0,dist=Math.hypot(px-b.x,py-b.y),fall=Math.max(0,1-dist/r),sx=x-dx*fall,sy=y-dy*fall,ix=Math.min(w-1,Math.max(0,Math.round(sx))),iy=Math.min(h-1,Math.max(0,Math.round(sy))),from=(iy*w+ix)*4,to=(y*w+x)*4;out.data.set(src.data.subarray(from,from+4),to)}ctx.putImageData(out,x0,y0)}
 function floodFill(ctx,x,y){let ref=state.layers.find(l=>l.reference);let source=ref?ref.canvas:ctx.canvas;let src=source.getContext('2d').getImageData(0,0,state.w,state.h),dst=ctx.getImageData(0,0,state.w,state.h),ix=Math.floor(x),iy=Math.floor(y);if(ix<0||iy<0||ix>=state.w||iy>=state.h)return;let pos=(iy*state.w+ix)*4,target=[...src.data.slice(pos,pos+4)],col=parseInt(state.color.slice(1),16),fill=[col>>16,(col>>8)&255,col&255,Math.round(state.opacity*255)];if(target.every((v,i)=>Math.abs(v-fill[i])<4))return;let seen=new Uint8Array(state.w*state.h),stack=[[ix,iy]],tol=26;while(stack.length){let [px,py]=stack.pop(),p=py*state.w+px;if(seen[p])continue;seen[p]=1;let q=p*4;if(Math.abs(src.data[q]-target[0])+Math.abs(src.data[q+1]-target[1])+Math.abs(src.data[q+2]-target[2])+Math.abs(src.data[q+3]-target[3])>tol*4)continue;dst.data.set(fill,q);if(px)stack.push([px-1,py]);if(px<state.w-1)stack.push([px+1,py]);if(py)stack.push([px,py-1]);if(py<state.h-1)stack.push([px,py+1])}ctx.putImageData(dst,0,0)}
 function isInkTool(tool=state.tool){return tool==='brush'||tool==='eraser'||tool==='smudge'}
 function pointerDown(e){
@@ -403,7 +403,7 @@ function pointerDown(e){
     else if(!state.brushTip)beginRoundStroke(ctx,p);
     else drawStrokeDab(ctx,p.x,p.y,p.pressure,state.tool==='eraser',state.symmetry);
   }else if(state.tool==='liquify'){
-    snapshot();state.strokeBefore=ctx.getImageData(0,0,state.w,state.h);
+    beginLiquify(layer,p);
   }else if(state.tool==='ellipse')snapshot();
 }
 function pointerMove(e){
@@ -422,7 +422,11 @@ function pointerMove(e){
     }
     queueStrokeEvents(e);return;
   }
-  let p=point(e),layer=state.layers[state.selected],ctx=layer.canvas.getContext('2d');if(state.tool==='hand'){state.pan={x:state.dragOrigin.pan.x+e.clientX-state.dragOrigin.x,y:state.dragOrigin.pan.y+e.clientY-state.dragOrigin.y};applyView()}else if(state.tool==='move'){updateLayerMove(layer,e)}else if(state.tool==='liquify')applyLiquify(layer,state.last,p,$('#liquifyModeSelect').value);else if(state.tool==='ellipse'){restorePreview();let tmp=document.createElement('canvas');tmp.width=state.w;tmp.height=state.h;let tx=tmp.getContext('2d');tx.strokeStyle=state.color;tx.lineWidth=state.size;tx.globalAlpha=state.opacity;tx.beginPath();tx.ellipse((state.start.x+p.x)/2,(state.start.y+p.y)/2,Math.abs(p.x-state.start.x)/2,Math.abs(p.y-state.start.y)/2,0,0,Math.PI*2);tx.stroke();ctx.clearRect(0,0,state.w,state.h);ctx.drawImage(tmp,0,0)}state.last=p;if(['liquify','ellipse'].includes(state.tool))renderLayerList()}
+  if(state.tool==='liquify'){
+    if(state.penActive&&e.buttons===0&&e.pressure===0){finishLiquify({type:'interrupted'});finishPointer();return}
+    queueLiquifyEvents(e);return;
+  }
+  let p=point(e),layer=state.layers[state.selected],ctx=layer.canvas.getContext('2d');if(state.tool==='hand'){state.pan={x:state.dragOrigin.pan.x+e.clientX-state.dragOrigin.x,y:state.dragOrigin.pan.y+e.clientY-state.dragOrigin.y};applyView()}else if(state.tool==='move'){updateLayerMove(layer,e)}else if(state.tool==='ellipse'){restorePreview();let tmp=document.createElement('canvas');tmp.width=state.w;tmp.height=state.h;let tx=tmp.getContext('2d');tx.strokeStyle=state.color;tx.lineWidth=state.size;tx.globalAlpha=state.opacity;tx.beginPath();tx.ellipse((state.start.x+p.x)/2,(state.start.y+p.y)/2,Math.abs(p.x-state.start.x)/2,Math.abs(p.y-state.start.y)/2,0,0,Math.PI*2);tx.stroke();ctx.clearRect(0,0,state.w,state.h);ctx.drawImage(tmp,0,0)}state.last=p;if(['liquify','ellipse'].includes(state.tool))renderLayerList()}
 function restorePreview(){let l=state.layers[state.selected];if(state.tool==='ellipse'&&state.history.length){let snap=state.history.at(-1)?.layers?.[state.selected];if(snap)l.canvas.getContext('2d').putImageData(snap.data,0,0)}}
 const outsidePen=new Set();
 function trackPenOrigin(e){
@@ -451,10 +455,13 @@ function pointerUp(e){
     flushStrokePoints();
     finishRoundStroke();strokePatch=null;
     finishPointer();return;
-  }let p=point(e),layer=state.layers[state.selected],ctx=layer.canvas.getContext('2d');if(state.tool==='ellipse'){let snap=state.history.at(-1)?.layers?.[state.selected];if(snap)ctx.putImageData(snap.data,0,0);ctx.strokeStyle=state.color;ctx.globalAlpha=state.opacity;ctx.lineWidth=state.size;ctx.beginPath();ctx.ellipse((state.start.x+p.x)/2,(state.start.y+p.y)/2,Math.max(1,Math.abs(p.x-state.start.x)/2),Math.max(1,Math.abs(p.y-state.start.y)/2),0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}else if(state.tool==='crop'){let sx=Math.max(0,Math.floor(Math.min(state.start.x,p.x))),sy=Math.max(0,Math.floor(Math.min(state.start.y,p.y))),nw=Math.max(64,Math.min(state.w-sx,Math.round(Math.abs(p.x-state.start.x)))),nh=Math.max(64,Math.min(state.h-sy,Math.round(Math.abs(p.y-state.start.y))));state.layers.forEach(l=>{let c=document.createElement('canvas');c.width=nw;c.height=nh;c.getContext('2d').drawImage(l.canvas,sx,sy,nw,nh,0,0,nw,nh);l.canvas.width=nw;l.canvas.height=nh;l.canvas.getContext('2d').drawImage(c,0,0);delete l.content});state.w=nw;state.h=nh}else if(state.tool==='move'){if(e.type==='pointerup')updateLayerMove(layer,e);renderLayerContent(layer)}
+  }
+  if(state.tool==='liquify'){finishLiquify(e);finishPointer();return}
+  let p=point(e),layer=state.layers[state.selected],ctx=layer.canvas.getContext('2d');if(state.tool==='ellipse'){let snap=state.history.at(-1)?.layers?.[state.selected];if(snap)ctx.putImageData(snap.data,0,0);ctx.strokeStyle=state.color;ctx.globalAlpha=state.opacity;ctx.lineWidth=state.size;ctx.beginPath();ctx.ellipse((state.start.x+p.x)/2,(state.start.y+p.y)/2,Math.max(1,Math.abs(p.x-state.start.x)/2),Math.max(1,Math.abs(p.y-state.start.y)/2),0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}else if(state.tool==='crop'){let sx=Math.max(0,Math.floor(Math.min(state.start.x,p.x))),sy=Math.max(0,Math.floor(Math.min(state.start.y,p.y))),nw=Math.max(64,Math.min(state.w-sx,Math.round(Math.abs(p.x-state.start.x)))),nh=Math.max(64,Math.min(state.h-sy,Math.round(Math.abs(p.y-state.start.y))));state.layers.forEach(l=>{let c=document.createElement('canvas');c.width=nw;c.height=nh;c.getContext('2d').drawImage(l.canvas,sx,sy,nw,nh,0,0,nw,nh);l.canvas.width=nw;l.canvas.height=nh;l.canvas.getContext('2d').drawImage(c,0,0);delete l.content});state.w=nw;state.h=nh}else if(state.tool==='move'){if(e.type==='pointerup')updateLayerMove(layer,e);renderLayerContent(layer)}
   finishPointer();
 }
 function finishPointer(){
+  clearLiquify();
   refreshClippingMasks(state.layers[state.selected]);
   const finishedId=state.drawPointerId;
   state.drawing=false;state.drawPointerId=null;state.penActive=false;ePressure=false;
@@ -480,7 +487,7 @@ function lostCanvasCapture(e){
   if(isInkTool())flushStrokePoints();
 }
 function touchDist(ids){let points=(ids||[...state.activePointers.keys()].slice(0,2)).map(id=>state.activePointers.get(id));return points.length>1?Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y):1}function touchMid(ids){let points=(ids||[...state.activePointers.keys()].slice(0,2)).map(id=>state.activePointers.get(id));return{x:(points[0].x+points[1].x)/2,y:(points[0].y+points[1].y)/2}}function rebaseTouchGesture(){if(state.penActive){state.pinch=null;return}let ids=[...state.activePointers.keys()].slice(0,2);if(ids.length<2){state.pinch=null;return}let stage=$('#stage').getBoundingClientRect(),mid=touchMid(ids);state.pinch={ids,dist:Math.max(1,touchDist(ids)),zoom:state.zoom,mid,pan:{...state.pan},stageCenter:{x:stage.left+stage.width/2,y:stage.top+stage.height/2}}}
-function newCanvas(w=1600,h=1100,name='未命名作品'){roundStroke=null;smudgeStroke=null;clearTimeout(state.strokeRefreshTimer);state.drawing=false;state.drawPointerId=null;state.penActive=false;state.activePointers.clear();state.pinch=null;state.pendingStrokePoints=[];state.layers=[];state.multiSelected=[];state.collapsedGroups=new Set();state.w=w;state.h=h;state.name=name;let bg=mkLayer('纸张','background');bg.canvas.getContext('2d').fillStyle='#fff';bg.canvas.getContext('2d').fillRect(0,0,w,h);state.layers.push(bg);state.layers.push(mkLayer('图层 1'));state.selected=1;resetHistory();state.zoom=1;state.pan={x:0,y:0};state.timelapseGeneration++;state.timelapseFrames=[];state.timelapseForcePending=false;state.lastTimelapseFrame=0;renderLayers();syncLayerControls();captureTimelapseFrame(true)}
+function newCanvas(w=1600,h=1100,name='未命名作品'){clearLiquify();roundStroke=null;smudgeStroke=null;clearTimeout(state.strokeRefreshTimer);state.drawing=false;state.drawPointerId=null;state.penActive=false;state.activePointers.clear();state.pinch=null;state.pendingStrokePoints=[];state.layers=[];state.multiSelected=[];state.collapsedGroups=new Set();state.w=w;state.h=h;state.name=name;let bg=mkLayer('纸张','background');bg.canvas.getContext('2d').fillStyle='#fff';bg.canvas.getContext('2d').fillRect(0,0,w,h);state.layers.push(bg);state.layers.push(mkLayer('图层 1'));state.selected=1;resetHistory();state.zoom=1;state.pan={x:0,y:0};state.timelapseGeneration++;state.timelapseFrames=[];state.timelapseForcePending=false;state.lastTimelapseFrame=0;renderLayers();syncLayerControls();captureTimelapseFrame(true)}
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
 function saveProject(){settleActiveStroke();let payload={format:'MOYU',version:2,width:state.w,height:state.h,name:state.name,layers:state.layers.map(projectLayerData)};download(new Blob([JSON.stringify(payload)],{type:'application/json'}),state.name+'.moyu');toast('工程文件已保存')}
 function exportImage(type,dialog){
