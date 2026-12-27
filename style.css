@@ -226,3 +226,6 @@
   #liquifyMode{flex:0 1 auto;order:0;padding:0;gap:4px}
   #liquifyMode>span{display:none}
 }
+
+.finger-setting{min-height:44px;cursor:pointer}
+.finger-setting small{display:block;font-size:10px;margin-top:3px;color:#6a7a70}

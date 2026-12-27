@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#f5f5f2"><title>天生不会画 · 绘画工作台</title>
-  <link rel="stylesheet" href="./style.css?v=20261227-mobile1">
+  <link rel="stylesheet" href="./style.css?v=20261227-finger1">
 </head>
 <body>
 <div class="app-shell">
@@ -63,6 +63,7 @@
         <div class="brush-slider"><div><label id="opacityLabel" for="opacityRange">不透明度</label><b id="opacityValue">100%</b></div><input id="opacityRange" type="range" min="1" max="100" value="100"></div>
         <div class="brush-slider" id="smudgePullControl" hidden><div><label for="smudgePull">拖色距离</label><b id="smudgePullValue">45%</b></div><input id="smudgePull" type="range" min="0" max="100" value="45"></div>
         <div class="brush-slider"><div><span>笔触平滑</span><b id="panelSmooth">30%</b></div><input id="panelSmoothRange" type="range" min="0" max="100" value="30"></div>
+        <label class="cursor-setting finger-setting" for="fingerDrawing"><span>单指绘画<small id="fingerStatus">识别到笔后自动关闭</small></span><input id="fingerDrawing" type="checkbox" aria-describedby="fingerStatus" checked></label>
         <label class="cursor-setting" for="showCursor"><span>显示画布光标</span><input id="showCursor" type="checkbox" checked></label>
         <div class="brush-tabs" aria-label="笔刷来源">
           <button type="button" data-brush-source="photoshop" aria-pressed="true">Photoshop</button>
@@ -99,5 +100,5 @@
     </div>
     <div id="blendOptions" class="blend-options" aria-label="选择图层混合模式"></div>
   </dialog>
-  <script src="./vendor/ag-psd.bundle.js"></script><script src="./layer-blend.js"></script><script src="./brush-library.js"></script><script src="./procreate-brushes.js"></script><script src="./smudge.js"></script><script src="./round-stroke.js?v=20261217-strokes2"></script><script src="./stylus-input.js?v=20261217-strokes2"></script><script src="./canvas-cursor.js?v=20261217-cursor1"></script><script src="./layer-content.js?v=20261219-layers1"></script><script src="./layer-clipping.js?v=20261226-clipping1"></script><script src="./liquify.js?v=20261226-liquify1"></script><script src="./app.js?v=20261227-mobile1"></script>
+  <script src="./vendor/ag-psd.bundle.js"></script><script src="./layer-blend.js"></script><script src="./brush-library.js"></script><script src="./procreate-brushes.js"></script><script src="./smudge.js"></script><script src="./round-stroke.js?v=20261217-strokes2"></script><script src="./stylus-input.js?v=20261217-strokes2"></script><script src="./canvas-cursor.js?v=20261217-cursor1"></script><script src="./layer-content.js?v=20261219-layers1"></script><script src="./layer-clipping.js?v=20261226-clipping1"></script><script src="./liquify.js?v=20261226-liquify1"></script><script src="./app.js?v=20261227-finger1"></script>
 </div></body></html>
