@@ -49,12 +49,13 @@ function beginLayerMove(layer,e){
   // snapshot() has already synchronized previously moved layers.
   if(!layer.content)syncLayerContent(layer,true);
   return {x:e.clientX,y:e.clientY,layerX:layer.content.x,layerY:layer.content.y,
-    scale:Number($('#canvasWrap').dataset.scale)||1};
+    scale:Number($('#canvasWrap').dataset.scale)||1,rotation:state.rotation};
 }
 function updateLayerMove(layer,e){
   const origin=state.dragOrigin;
-  const x=origin.layerX+Math.round((e.clientX-origin.x)/origin.scale);
-  const y=origin.layerY+Math.round((e.clientY-origin.y)/origin.scale);
+  const delta=rotateVector(e.clientX-origin.x,e.clientY-origin.y,-origin.rotation);
+  const x=origin.layerX+Math.round(delta.x/origin.scale);
+  const y=origin.layerY+Math.round(delta.y/origin.scale);
   if(x===layer.content.x&&y===layer.content.y)return;
   layer.content={...layer.content,x,y};renderLayerContent(layer);
 }
@@ -108,5 +109,5 @@ async function loadProjectDocument(data){
   // Commit only after every image has decoded, avoiding incomplete editable layers.
   settleActiveStroke();
   state.w=data.width;state.h=data.height;state.name=data.name||'未命名作品';state.layers=layers;
-  state.selected=layers.length-1;state.multiSelected=[];state.collapsedGroups=new Set();resetHistory();renderLayers();syncLayerControls();
+  state.selected=layers.length-1;state.multiSelected=[];state.collapsedGroups=new Set();resetHistory();resetView();renderLayers();syncLayerControls();
 }

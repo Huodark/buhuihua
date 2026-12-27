@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#f5f5f2"><title>天生不会画 · 绘画工作台</title>
-  <link rel="stylesheet" href="./style.css?v=20261227-finger2">
+  <link rel="stylesheet" href="./style.css?v=20261227-rotate1">
 </head>
 <body>
 <div class="app-shell">
@@ -23,7 +23,7 @@
     <div class="option-group" id="liquifyMode" style="display:none"><span>液化</span><select id="liquifyModeSelect" aria-label="液化方式"><option value="push">推</option><option value="pull">拉伸</option><option value="compress">压缩</option></select><select id="liquifyScopeSelect" aria-label="液化作用范围"><option value="layer">当前图层</option><option value="group">当前图层组</option></select></div>
     <div class="phone-more"><div class="option-group smooth-control"><span>平滑</span><input id="smoothRange" type="range" min="0" max="100" value="30"><output id="smoothValue">30%</output></div><div class="option-group blur-control"><span>高斯模糊</span><input id="blurRange" type="range" min="0" max="30" value="0"><output id="blurValue">0 px</output></div></div>
     <button type="button" class="phone-only" id="phoneOptions" aria-expanded="false" aria-label="平滑与高斯模糊">更多</button>
-    <div class="zoom-tools"><button data-action="zoom-out">−</button><span id="zoomValue">100%</span><button data-action="zoom-in">+</button></div>
+    <div class="zoom-tools"><button data-action="zoom-out">−</button><button id="viewRotation" type="button" title="旋转画布视图" aria-label="旋转画布视图" aria-haspopup="dialog"><span id="zoomValue">100%</span><small id="rotationValue">↻ 0°</small></button><button data-action="zoom-in">+</button></div>
   </section>
   <main class="workspace">
     <aside class="left-rail" aria-label="绘画工具">
@@ -41,7 +41,7 @@
     </aside>
     <section class="canvas-stage" id="stage">
       <div class="canvas-wrap" id="canvasWrap"><div id="canvasStack" class="canvas-stack"></div></div>
-      <div class="stage-hint">触控笔绘画 · 双指缩放与平移</div>
+      <div class="stage-hint">触控笔绘画 · 双指缩放、旋转与平移</div>
       <div class="symmetry-guide" id="symmetryGuide"></div>
       <div class="floating-tools"><button id="phoneFinger" type="button" aria-label="单指绘画" aria-pressed="true">指绘：开</button><button data-action="fit">适合屏幕</button><span>⌘/Ctrl Z 可撤销</span></div>
     </section>
@@ -85,6 +85,11 @@
   <input type="file" id="fileInput" accept="image/*,.psd,.moyu,.json,.abr,.saiagrp,.saiaset" hidden multiple>
   <input type="file" id="brushInput" accept=".abr,.bmp,.png,.jpg,.jpeg" hidden multiple>
   <div class="toast" id="toast"></div>
+  <dialog id="rotationDialog" aria-labelledby="rotationTitle"><form method="dialog">
+    <header><label for="viewAngle" id="rotationTitle">旋转画布视图</label><output id="viewAngleValue" for="viewAngle">0°</output></header>
+    <input id="viewAngle" type="range" min="-180" max="180" value="0">
+    <footer><button type="button" id="resetAngle">回正</button><button value="done">完成</button></footer>
+  </form></dialog>
   <dialog id="newDialog"><form method="dialog"><button class="close-dialog" value="cancel">×</button><span class="eyebrow">NEW CANVAS</span><h2>开启一张新画布</h2><p>设置画布尺寸，随时可以继续调整。</p><label>画布名称<input id="docNameInput" value="未命名作品"></label><div class="dimension-row"><label>宽度（px）<input id="widthInput" type="number" min="64" max="8192" value="1600"></label><label>高度（px）<input id="heightInput" type="number" min="64" max="8192" value="1100"></label></div><div class="presets"><button type="button" data-size="1200,1200">方形</button><button type="button" data-size="1920,1080">横屏</button><button type="button" data-size="1080,1920">竖屏</button></div><button class="primary-btn" id="createCanvas" value="default">创建画布</button></form></dialog>
   <dialog id="timelapseDialog"><form method="dialog"><button class="close-dialog" value="cancel">×</button><span class="eyebrow">TIMELAPSE EXPORT</span><h2>导出绘画过程</h2><p>自动记录画布变化，并将过程加速生成为视频。</p><label>播放速度<select id="timelapseSpeed"><option value="6">6 帧/秒 · 慢</option><option value="12" selected>12 帧/秒 · 标准</option><option value="20">20 帧/秒 · 快</option></select></label><button type="button" class="primary-btn" id="timelapseExport">导出视频</button><small class="timelapse-note">视频格式由浏览器决定（MP4 或 WebM）。请保持页面打开直至下载完成。</small></form></dialog>
   <dialog id="saveDialog" aria-labelledby="saveDialogTitle"><form method="dialog"><button class="close-dialog" value="cancel" aria-label="关闭保存窗口">×</button><span class="eyebrow">SAVE ARTWORK</span><h2 id="saveDialogTitle">保存工程</h2><p>保存可继续编辑的分层工程，或导出 JPEG 图片。</p><div class="export-options"><button type="button" id="saveLayeredProject"><b>工程</b><small>MOYU 格式 · 保留图层，便于继续编辑</small><span>保存 →</span></button><button type="button" data-export="jpeg"><b>JPEG</b><small>原画布尺寸 · 高画质 · 透明区域使用白底</small><span>导出 →</span></button></div><small class="save-format-note">JPEG 为合并图片，不保留图层。原工程内容不会被修改。</small></form></dialog>
@@ -100,5 +105,5 @@
     </div>
     <div id="blendOptions" class="blend-options" aria-label="选择图层混合模式"></div>
   </dialog>
-  <script src="./vendor/ag-psd.bundle.js"></script><script src="./layer-blend.js"></script><script src="./brush-library.js"></script><script src="./procreate-brushes.js"></script><script src="./smudge.js"></script><script src="./round-stroke.js?v=20261217-strokes2"></script><script src="./stylus-input.js?v=20261217-strokes2"></script><script src="./canvas-cursor.js?v=20261217-cursor1"></script><script src="./layer-content.js?v=20261219-layers1"></script><script src="./layer-clipping.js?v=20261227-clipping2"></script><script src="./liquify.js?v=20261226-liquify1"></script><script src="./app.js?v=20261227-finger2"></script>
+  <script src="./vendor/ag-psd.bundle.js"></script><script src="./layer-blend.js"></script><script src="./brush-library.js"></script><script src="./procreate-brushes.js"></script><script src="./smudge.js"></script><script src="./round-stroke.js?v=20261217-strokes2"></script><script src="./stylus-input.js?v=20261217-strokes2"></script><script src="./canvas-cursor.js?v=20261227-rotate1"></script><script src="./layer-content.js?v=20261227-rotate1"></script><script src="./layer-clipping.js?v=20261227-clipping2"></script><script src="./liquify.js?v=20261226-liquify1"></script><script src="./app.js?v=20261227-rotate1"></script>
 </div></body></html>

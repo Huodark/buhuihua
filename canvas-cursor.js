@@ -56,7 +56,7 @@ function renderCanvasCursor(){
   const diameter=Math.max(2,(state.tool==='liquify'?Math.max(4,state.size)*2:state.size)*z),r=diameter/2;
   // Hover has zero pressure. Show the configured tip size so it stays visible.
   const q=state.tool==='liquify'?1:Math.max(.01,Math.min(1,state.brushPreset?.roundness??1));
-  const angle=state.tool==='liquify'?0:(state.brushPreset?.angle||0)*180/Math.PI;
+  const angle=state.tool==='liquify'?0:((state.brushPreset?.angle||0)+state.rotation)*180/Math.PI;
   const cross='<path d="M-7 0h5m4 0h5M0-7v5m0 4v5"/>';
   const icons={
     eyedropper:cross+'<path d="M6-6l8-8 4 4-8 8-5 1zM12-12l4 4"/>',

@@ -236,3 +236,24 @@
   #phoneFinger{display:block;order:-1;margin-right:auto;border-radius:12px;font-weight:600;color:#6d756f}
   #phoneFinger[aria-pressed=true]{background:#e2eee4;color:#2c6142}
 }
+
+/* The zoom readout doubles as a compact angle control on narrow screens. */
+.zoom-tools #viewRotation{display:grid;align-content:center;justify-items:center;width:46px;height:38px;gap:1px;font-size:12px;line-height:1.2;font-variant-numeric:tabular-nums}
+#rotationValue{font-size:10px;color:var(--green);white-space:nowrap}
+#rotationDialog{width:min(320px,94vw);margin:auto auto max(14px,env(safe-area-inset-bottom))}
+#rotationDialog::backdrop{background:#18251d15;backdrop-filter:none}
+#rotationDialog form{padding:16px 20px}
+#rotationDialog header,#rotationDialog footer{display:flex;justify-content:space-between;align-items:center;color:var(--green);font-size:14px}
+#rotationTitle{font-size:14px;font-weight:600;color:var(--ink)}
+#viewAngle{width:100%;margin:6px 0;padding:0;accent-color:var(--green)}
+#rotationDialog button{padding:10px 18px;border:0;border-radius:12px;color:white;background:var(--green);cursor:pointer}
+#rotationDialog #resetAngle{color:var(--green);background:var(--pale)}
+@media(min-width:761px) and (max-width:1000px) and (min-height:541px){
+  .tool-options{gap:8px;padding:0 10px}
+  .tool-options .zoom-tools{order:0;gap:2px}
+  .tool-options .active-tool{min-width:0;max-width:115px}
+  .tool-options .tool-glyph,.tool-options .sym-icon,.floating-tools>span{display:none}
+  .tool-options .option-group{gap:4px}
+  .tool-options .option-group input{width:65px}
+  .stage-hint{left:18px;transform:none}
+}
