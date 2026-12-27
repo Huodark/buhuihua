@@ -229,3 +229,10 @@
 
 .finger-setting{min-height:44px;cursor:pointer}
 .finger-setting small{display:block;font-size:10px;margin-top:3px;color:#6a7a70}
+
+.finger-setting[hidden],#phoneFinger{display:none}
+@media(max-width:549px){
+  .floating-tools .stage-hint{display:none}
+  #phoneFinger{display:block;order:-1;margin-right:auto;border-radius:12px;font-weight:600;color:#6d756f}
+  #phoneFinger[aria-pressed=true]{background:#e2eee4;color:#2c6142}
+}

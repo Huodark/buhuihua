@@ -4,7 +4,7 @@ let mountedClippingRuns=[],clippingRefreshFrame=0;
 function clippingRuns(){
   const runs=[];
   for(const layer of state.layers){
-    const prior=runs.at(-1);
+    const prior=runs[runs.length-1];
     if(layer.clip&&prior&&(prior.base.groupId||null)===(layer.groupId||null))prior.masks.push(layer);
     else runs.push({base:layer,masks:[]});
   }

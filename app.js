@@ -438,7 +438,7 @@ function pointerMove(e){
     const finger=state.activePointers.get(e.pointerId);
     if(!finger||nativeFingers||state.penActive)return;
     if(e.cancelable)e.preventDefault();
-    finger.x=e.clientX;finger.y=e.clientY;
+    finger.x=e.clientX;finger.y=e.clientY;finger.moved=true;
     if(fingerContact?.id===e.pointerId)drawFinger(finger,e.timeStamp);
     else updateTouchGesture();
     return;
@@ -456,7 +456,7 @@ function pointerMove(e){
     queueLiquifyEvents(e);return;
   }
   let p=point(e),layer=state.layers[state.selected],ctx=layer.canvas.getContext('2d');if(state.tool==='hand'){state.pan={x:state.dragOrigin.pan.x+e.clientX-state.dragOrigin.x,y:state.dragOrigin.pan.y+e.clientY-state.dragOrigin.y};applyView()}else if(state.tool==='move'){updateLayerMove(layer,e)}else if(state.tool==='ellipse'){restorePreview();let tmp=document.createElement('canvas');tmp.width=state.w;tmp.height=state.h;let tx=tmp.getContext('2d');tx.strokeStyle=state.color;tx.lineWidth=state.size;tx.globalAlpha=state.opacity;tx.beginPath();tx.ellipse((state.start.x+p.x)/2,(state.start.y+p.y)/2,Math.abs(p.x-state.start.x)/2,Math.abs(p.y-state.start.y)/2,0,0,Math.PI*2);tx.stroke();ctx.clearRect(0,0,state.w,state.h);ctx.drawImage(tmp,0,0)}state.last=p;if(['liquify','ellipse'].includes(state.tool))renderLayerList()}
-function restorePreview(){let l=state.layers[state.selected];if(state.tool==='ellipse'&&state.history.length){let snap=state.history.at(-1)?.layers?.[state.selected];if(snap)l.canvas.getContext('2d').putImageData(snap.data,0,0)}}
+function restorePreview(){let l=state.layers[state.selected];if(state.tool==='ellipse'&&state.history.length){let snap=state.history[state.history.length-1]?.layers?.[state.selected];if(snap)l.canvas.getContext('2d').putImageData(snap.data,0,0)}}
 const outsidePen=new Set();
 function trackPenOrigin(e){
   if(e.pointerType!=='pen')return;
@@ -483,7 +483,7 @@ function pointerUp(e){
     // A quick stroke may have down/up coordinates with no intervening move event.
     // Use the last drawing pressure, never the zero pressure of a lift event.
     if(e.type==='pointerup'){
-      const end=point(e),last=state.pendingStrokePoints.at(-1)||state.strokeRaw||state.last;
+      const end=point(e),last=state.pendingStrokePoints[state.pendingStrokePoints.length-1]||state.strokeRaw||state.last;
       if(Math.hypot(end.x-last.x,end.y-last.y)>.1){
         end.pressure=last.pressure;state.pendingStrokePoints.push(end);
       }
@@ -493,7 +493,7 @@ function pointerUp(e){
     finishPointer();return;
   }
   if(state.tool==='liquify'){finishLiquify(e);finishPointer();return}
-  let p=point(e),layer=state.layers[state.selected],ctx=layer.canvas.getContext('2d');if(state.tool==='ellipse'){let snap=state.history.at(-1)?.layers?.[state.selected];if(snap)ctx.putImageData(snap.data,0,0);ctx.strokeStyle=state.color;ctx.globalAlpha=state.opacity;ctx.lineWidth=state.size;ctx.beginPath();ctx.ellipse((state.start.x+p.x)/2,(state.start.y+p.y)/2,Math.max(1,Math.abs(p.x-state.start.x)/2),Math.max(1,Math.abs(p.y-state.start.y)/2),0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}else if(state.tool==='crop'){let sx=Math.max(0,Math.floor(Math.min(state.start.x,p.x))),sy=Math.max(0,Math.floor(Math.min(state.start.y,p.y))),nw=Math.max(64,Math.min(state.w-sx,Math.round(Math.abs(p.x-state.start.x)))),nh=Math.max(64,Math.min(state.h-sy,Math.round(Math.abs(p.y-state.start.y))));state.layers.forEach(l=>{let c=document.createElement('canvas');c.width=nw;c.height=nh;c.getContext('2d').drawImage(l.canvas,sx,sy,nw,nh,0,0,nw,nh);l.canvas.width=nw;l.canvas.height=nh;l.canvas.getContext('2d').drawImage(c,0,0);delete l.content});state.w=nw;state.h=nh}else if(state.tool==='move'){if(e.type==='pointerup')updateLayerMove(layer,e);renderLayerContent(layer)}
+  let p=point(e),layer=state.layers[state.selected],ctx=layer.canvas.getContext('2d');if(state.tool==='ellipse'){let snap=state.history[state.history.length-1]?.layers?.[state.selected];if(snap)ctx.putImageData(snap.data,0,0);ctx.strokeStyle=state.color;ctx.globalAlpha=state.opacity;ctx.lineWidth=state.size;ctx.beginPath();ctx.ellipse((state.start.x+p.x)/2,(state.start.y+p.y)/2,Math.max(1,Math.abs(p.x-state.start.x)/2),Math.max(1,Math.abs(p.y-state.start.y)/2),0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}else if(state.tool==='crop'){let sx=Math.max(0,Math.floor(Math.min(state.start.x,p.x))),sy=Math.max(0,Math.floor(Math.min(state.start.y,p.y))),nw=Math.max(64,Math.min(state.w-sx,Math.round(Math.abs(p.x-state.start.x)))),nh=Math.max(64,Math.min(state.h-sy,Math.round(Math.abs(p.y-state.start.y))));state.layers.forEach(l=>{let c=document.createElement('canvas');c.width=nw;c.height=nh;c.getContext('2d').drawImage(l.canvas,sx,sy,nw,nh,0,0,nw,nh);l.canvas.width=nw;l.canvas.height=nh;l.canvas.getContext('2d').drawImage(c,0,0);delete l.content});state.w=nw;state.h=nh}else if(state.tool==='move'){if(e.type==='pointerup')updateLayerMove(layer,e);renderLayerContent(layer)}
   finishPointer();
 }
 function finishPointer(cancelled=false){
@@ -533,8 +533,10 @@ function setFingerMode(enabled,detected=false){
   if(!enabled)cancelFinger();
   allowFinger=enabled;
   $('#fingerDrawing').checked=enabled;
+  $('#phoneFinger').setAttribute('aria-pressed',String(enabled));
+  $('#phoneFinger').textContent=enabled?'指绘：开':'指绘：关';
   $('#fingerStatus').textContent=enabled?'识别到笔后自动关闭':detected?'已识别到笔，停用笔后可手动开启':'仅用笔绘画，双指手势可用';
-  $('.stage-hint').textContent=enabled?'单指绘画 · 双指缩放与平移':'触控笔绘画 · 双指缩放与平移';
+  $('.stage-hint').textContent=enabled&&!$('.finger-setting').hidden?'单指绘画 · 双指缩放与平移':'触控笔绘画 · 双指缩放与平移';
 }
 function noticePen(){
   if(allowFinger)setFingerMode(false,true);
@@ -544,19 +546,30 @@ function initFingerDrawing(){
   const touchDevice=navigator.maxTouchPoints>0||'ontouchstart' in window||matchMedia('(any-pointer:coarse)').matches;
   let enabled=true;
   try{enabled=localStorage.getItem('sai-mini-finger-drawing')!=='off'}catch{}
-  setFingerMode(touchDevice&&enabled);
-  if(!touchDevice)control.closest('label').style.display='none';
+  // Capability hints can be absent until the first touch. Never use them to
+  // reject an actual contact, or to override the user's preference / pen lock.
+  const setting=control.closest('label');
+  setting.hidden=!touchDevice&&!compactLayout.matches;
+  setFingerMode(enabled);
+  function showTouchSetting(){
+    if(!setting.hidden)return;
+    setting.hidden=false;
+    if(allowFinger)setFingerMode(true);
+  }
+  $('#phoneFinger').onclick=()=>control.click();
   control.onchange=()=>{
     setFingerMode(control.checked&&!state.penActive);
     try{localStorage.setItem('sai-mini-finger-drawing',allowFinger?'auto':'off')}catch{}
   };
   // On hover-capable hardware protect the page before the first pen down.
   for(const type of ['pointerover','pointerdown','pointermove'])window.addEventListener(type,e=>{
+    if(type==='pointerdown'&&e.pointerType==='touch')showTouchSetting();
     if(e.pointerType==='pen'&&allowFinger)noticePen();
     if(type==='pointerdown'&&fingerContact&&!$('#stage').contains(e.target))cancelFinger();
   },true);
   window.addEventListener('touchstart',e=>{
-    for(const t of e.changedTouches)if(t.touchType==='stylus'){noticePen();break}
+    showTouchSetting();
+    for(const t of Array.from(e.changedTouches))if(t.touchType==='stylus'){noticePen();break}
   },{capture:true,passive:true});
 }
 function startFinger(id,point,time){
@@ -597,7 +610,7 @@ function cancelFinger(){
   if(!contact||!isFingerStroke())return;
   if(state.strokeRaf){cancelAnimationFrame(state.strokeRaf);state.strokeRaf=0}
   const entry=contact.entry;
-  if(entry&&entry===state.history.at(-1)){
+  if(entry&&entry===state.history[state.history.length-1]){
     state.history.pop();
     if(entry.pixels){
       const ctx=state.layers[entry.pixels.index].canvas.getContext('2d');
@@ -618,8 +631,8 @@ function cancelFinger(){
   finishPointer(true);
 }
 
-// On touch browsers use the whole contact list for each frame. Pointer-only
-// devices use the same geometry, never both event streams for a single pinch.
+// Prefer captured pointers for single strokes. For pinches, take the whole
+// native touch list when available, so both coordinates belong to one frame.
 let nativeFingers=false;
 function resetCanvasTouches(){
   cancelFinger();
@@ -655,9 +668,27 @@ function initCanvasTouches(){
   function fingers(e){
     if(!e.touches)return;
     if(state.penActive){if(e.cancelable&&!e.target.closest('button,.floating-tools'))e.preventDefault();return}
-    if(!nativeFingers&&e.type!=='touchstart')return;
+    // A WebView can send touchstart alongside pointerdown and then only
+    // pointer events. Pair the two IDs without replacing the live pointer.
+    // Touch-only browsers continue through the full-list path below.
+    if(!nativeFingers&&e.type!=='touchstart'){
+      if(state.activePointers.size!==1)return;
+      const [id,p]=state.activePointers.entries().next().value;
+      if(p.touchId==null)return;
+      const t=Array.from(e.changedTouches).find(t=>t.identifier===p.touchId);
+      if(!t)return;
+      if(e.cancelable)e.preventDefault();
+      if(e.type==='touchmove'){
+        if(!p.moved&&fingerContact?.id===id)drawFinger({x:t.clientX,y:t.clientY},e.timeStamp);
+      }else{
+        // Fallback for missing pointerup. Whichever ends first clears the ID.
+        if(e.type==='touchend'&&fingerContact?.id===id)drawFinger({x:t.clientX,y:t.clientY},e.timeStamp,true);
+        resetCanvasTouches();
+      }
+      return;
+    }
     const points=new Map();
-    for(const t of e.touches){
+    for(const t of Array.from(e.touches)){
       if(t.touchType==='stylus'||!stage.contains(t.target)||t.target.closest?.('button,input,select,a,.floating-tools'))continue;
       points.set(t.identifier,{x:t.clientX,y:t.clientY});
     }
@@ -667,6 +698,10 @@ function initCanvasTouches(){
       const last=Array.from(e.changedTouches).find(t=>t.identifier===fingerContact?.id);
       if(last&&e.type==='touchend')drawFinger({x:last.clientX,y:last.clientY},e.timeStamp,true);
       resetCanvasTouches();return;
+    }
+    if(!nativeFingers&&points.size===1&&state.activePointers.size===1){
+      state.activePointers.values().next().value.touchId=points.keys().next().value;
+      return;
     }
     const first=!nativeFingers;
     if(first){state.pinch=null;cancelFinger()}
