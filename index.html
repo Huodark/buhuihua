@@ -1,26 +1,28 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#f5f5f2"><title>天生不会画 · 绘画工作台</title>
-  <link rel="stylesheet" href="./style.css?v=20261226-clipping1">
+  <link rel="stylesheet" href="./style.css?v=20261227-mobile1">
 </head>
 <body>
 <div class="app-shell">
   <header class="topbar">
     <a class="brand" href="#" aria-label="天生不会画首页"><span class="brand-mark">天</span><span>天生不会画</span><small>绘画工作台</small></a>
     <nav class="menu" aria-label="文件菜单">
-      <button data-action="new">新建</button><button data-action="open">打开</button><button data-action="save" aria-haspopup="dialog" aria-controls="saveDialog">保存工程</button><button data-action="export">导出</button><button id="timelapseOpen" type="button" title="导出绘画过程延时摄影">延时摄影</button>
+      <button class="phone-only" id="phoneFile" aria-expanded="false" aria-controls="fileActions">文件 ▾</button>
+      <div id="fileActions"><button data-action="new">新建</button><button data-action="open">打开</button><button data-action="save" aria-haspopup="dialog" aria-controls="saveDialog">保存工程</button><button data-action="export">导出</button><button id="timelapseOpen" type="button" title="导出绘画过程延时摄影">延时摄影</button><button class="phone-only" data-action="help">使用帮助</button></div>
       <i></i><button data-action="undo" title="撤销">↶</button><button data-action="redo" title="重做">↷</button><span class="save-state">● 已自动保存</span>
     </nav>
-    <div class="top-actions"><button class="icon-btn mobile-panel-toggle" data-action="panel" aria-label="打开参数面板">☷</button><button class="icon-btn" data-action="help" aria-label="帮助">?</button><button class="avatar">L</button></div>
+    <div class="top-actions"><button class="phone-only" data-sheet="brush">笔刷</button><button class="phone-only" data-sheet="layers">图层</button><button class="phone-only" data-sheet="palette" aria-label="调色盘"><span id="phoneSwatch"></span></button><button class="icon-btn" data-action="help" aria-label="帮助">?</button><button class="avatar">L</button></div>
   </header>
   <section class="tool-options">
     <div class="active-tool"><span class="tool-glyph" id="activeGlyph">✎</span><div><strong id="activeName">画笔</strong><small id="activeToolStatus">连接绘画设备后显示压感状态</small></div></div>
     <div class="option-group size-control"><span>大小</span><input id="sizeRange" type="range" min="1" max="200" value="18"><output id="sizeValue">18 px</output></div>
-    <div class="option-group smooth-control"><span>平滑</span><input id="smoothRange" type="range" min="0" max="100" value="30"><output id="smoothValue">30%</output></div>
     <button class="option-toggle" id="symmetryBtn"><span class="sym-icon">⟷</span><span>对称</span><b></b></button>
-    <div class="option-group" id="liquifyMode" style="display:none"><span>液化</span><select id="liquifyModeSelect" aria-label="液化方式"><option value="push">推</option><option value="pull">拉伸</option><option value="compress">压缩</option></select><select id="liquifyScopeSelect" aria-label="液化作用范围"><option value="layer">当前图层</option><option value="group">当前图层组</option></select></div><div class="option-group blur-control"><span>高斯模糊</span><input id="blurRange" type="range" min="0" max="30" value="0"><output id="blurValue">0 px</output></div>
+    <div class="option-group" id="liquifyMode" style="display:none"><span>液化</span><select id="liquifyModeSelect" aria-label="液化方式"><option value="push">推</option><option value="pull">拉伸</option><option value="compress">压缩</option></select><select id="liquifyScopeSelect" aria-label="液化作用范围"><option value="layer">当前图层</option><option value="group">当前图层组</option></select></div>
+    <div class="phone-more"><div class="option-group smooth-control"><span>平滑</span><input id="smoothRange" type="range" min="0" max="100" value="30"><output id="smoothValue">30%</output></div><div class="option-group blur-control"><span>高斯模糊</span><input id="blurRange" type="range" min="0" max="30" value="0"><output id="blurValue">0 px</output></div></div>
+    <button type="button" class="phone-only" id="phoneOptions" aria-expanded="false" aria-label="平滑与高斯模糊">更多</button>
     <div class="zoom-tools"><button data-action="zoom-out">−</button><span id="zoomValue">100%</span><button data-action="zoom-in">+</button></div>
   </section>
   <main class="workspace">
@@ -43,7 +45,9 @@
       <div class="symmetry-guide" id="symmetryGuide"></div>
       <div class="floating-tools"><button data-action="fit">适合屏幕</button><span>⌘/Ctrl Z 可撤销</span></div>
     </section>
-    <aside class="right-panel">
+    <button class="phone-only sheet-backdrop" aria-label="收起参数面板"></button>
+    <aside class="right-panel" id="settingsPanel">
+      <div class="phone-only sheet-bar"><button data-sheet="palette">调色</button><button data-sheet="brush">笔刷</button><button data-sheet="layers">图层</button><button id="closeSheet" aria-label="关闭参数面板">完成</button></div>
       <section class="panel-section palette-section">
         <div class="section-heading"><div><span class="eyebrow">COLOR STUDIO</span><h2>调色盘</h2></div><button class="dots" aria-label="更多调色选项">···</button></div>
         <div class="color-preview"><span id="currentSwatch"></span><div><b id="colorHex">#303934</b><small>前景色</small></div><button id="swapColor" title="交换前景与背景">⇄</button></div>
@@ -95,5 +99,5 @@
     </div>
     <div id="blendOptions" class="blend-options" aria-label="选择图层混合模式"></div>
   </dialog>
-  <script src="./vendor/ag-psd.bundle.js"></script><script src="./layer-blend.js"></script><script src="./brush-library.js"></script><script src="./procreate-brushes.js"></script><script src="./smudge.js"></script><script src="./round-stroke.js?v=20261217-strokes2"></script><script src="./stylus-input.js?v=20261217-strokes2"></script><script src="./canvas-cursor.js?v=20261217-cursor1"></script><script src="./layer-content.js?v=20261219-layers1"></script><script src="./layer-clipping.js?v=20261226-clipping1"></script><script src="./liquify.js?v=20261226-liquify1"></script><script src="./app.js?v=20261226-liquify1"></script>
+  <script src="./vendor/ag-psd.bundle.js"></script><script src="./layer-blend.js"></script><script src="./brush-library.js"></script><script src="./procreate-brushes.js"></script><script src="./smudge.js"></script><script src="./round-stroke.js?v=20261217-strokes2"></script><script src="./stylus-input.js?v=20261217-strokes2"></script><script src="./canvas-cursor.js?v=20261217-cursor1"></script><script src="./layer-content.js?v=20261219-layers1"></script><script src="./layer-clipping.js?v=20261226-clipping1"></script><script src="./liquify.js?v=20261226-liquify1"></script><script src="./app.js?v=20261227-mobile1"></script>
 </div></body></html>

@@ -10,6 +10,7 @@ function hsvToRgb(h,s,v){
 function setColor(){
   state.color=rgbHex(...hsvToRgb(state.hue,state.sat,state.val));
   $('#currentSwatch').style.background=state.color;
+  $('#phoneSwatch').style.background=state.color;
   $('#colorHex').textContent=state.color.toUpperCase();
   $('#hueRange').value=state.hue;
   drawSquare();
@@ -66,7 +67,18 @@ function applyLayerAppearance(layer,refresh=true){
   if(refresh)refreshClippingMasks();
 }
 function renderLayers(){const stack=$('#canvasStack');stack.innerHTML='';stack.style.width=state.w+'px';stack.style.height=state.h+'px';state.layers.forEach((l,i)=>{l.canvas.style.position='absolute';l.canvas.style.zIndex=i;l.canvas.style.display=l.visible?'block':'none';applyLayerAppearance(l,false);l.canvas.style.width=state.w+'px';l.canvas.style.height=state.h+'px';stack.append(l.canvas)});mountClippingSurfaces(stack);applyView();renderLayerList();syncLayerControls()}
-function applyView(){const stage=$('#stage'),wrap=$('#canvasWrap');const margin=64;let fit=Math.min((stage.clientWidth-margin)/state.w,(stage.clientHeight-margin)/state.h,1);let z=fit*state.zoom;wrap.style.width=state.w+'px';wrap.style.height=state.h+'px';wrap.style.transform=`translate(${state.pan.x}px,${state.pan.y}px) scale(${z})`;wrap.dataset.scale=z;refreshCanvasCursor();$('#zoomValue').textContent=Math.round(state.zoom*100)+'%';$('#symmetryGuide').style.height=Math.min(80,state.h/Math.max(1,state.h)*75)+'%'}
+const compactLayout=matchMedia('(max-width:760px), (max-height:540px) and (max-width:1000px)');
+function applyView(){
+  const stage=$('#stage'),wrap=$('#canvasWrap'),margin=compactLayout.matches?24:64;
+  const fit=Math.min(Math.max(1,stage.clientWidth-margin)/state.w,Math.max(1,stage.clientHeight-margin)/state.h,1);
+  const z=fit*state.zoom;
+  wrap.style.width=state.w+'px';wrap.style.height=state.h+'px';
+  wrap.style.transform=`translate(${state.pan.x}px,${state.pan.y}px) scale(${z})`;
+  wrap.dataset.scale=z;refreshCanvasCursor();
+  $('#zoomValue').textContent=Math.round(state.zoom*100)+'%';
+  const guide=$('#symmetryGuide');
+  guide.style.height=state.h*z+'px';guide.style.transform=`translate(${state.pan.x}px,${state.pan.y}px)`;
+}
 function composite(){const canvas=document.createElement('canvas');canvas.width=state.w;canvas.height=state.h;drawCompositeLayers(canvas.getContext('2d'));return canvas}
 function renderLayerList(){
   refreshClippingMasks(state.layers[state.selected]);
@@ -273,6 +285,7 @@ function setTool(t){
     brushSource=settings.source;updateBrushControls();rememberToolSettings();
   }
   state.tool=t;
+  $('.tool-options').classList.toggle('show-liquify',t==='liquify');
   $$('.tool[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===t));
   const names={brush:'画笔',eraser:'橡皮',eyedropper:'取色器',liquify:'液化 · 推',fill:'油漆桶',smudge:'涂抹工具',ellipse:'椭圆工具',move:'移动图层',crop:'裁剪画布',hand:'平移画布'};
   $('#activeName').textContent=names[t]||'画笔';
@@ -359,22 +372,22 @@ let ePressure=false;
 function floodFill(ctx,x,y){let ref=state.layers.find(l=>l.reference);let source=ref?ref.canvas:ctx.canvas;let src=source.getContext('2d').getImageData(0,0,state.w,state.h),dst=ctx.getImageData(0,0,state.w,state.h),ix=Math.floor(x),iy=Math.floor(y);if(ix<0||iy<0||ix>=state.w||iy>=state.h)return;let pos=(iy*state.w+ix)*4,target=[...src.data.slice(pos,pos+4)],col=parseInt(state.color.slice(1),16),fill=[col>>16,(col>>8)&255,col&255,Math.round(state.opacity*255)];if(target.every((v,i)=>Math.abs(v-fill[i])<4))return;let seen=new Uint8Array(state.w*state.h),stack=[[ix,iy]],tol=26;while(stack.length){let [px,py]=stack.pop(),p=py*state.w+px;if(seen[p])continue;seen[p]=1;let q=p*4;if(Math.abs(src.data[q]-target[0])+Math.abs(src.data[q+1]-target[1])+Math.abs(src.data[q+2]-target[2])+Math.abs(src.data[q+3]-target[3])>tol*4)continue;dst.data.set(fill,q);if(px)stack.push([px-1,py]);if(px<state.w-1)stack.push([px+1,py]);if(py)stack.push([px,py-1]);if(py<state.h-1)stack.push([px,py+1])}ctx.putImageData(dst,0,0)}
 function isInkTool(tool=state.tool){return tool==='brush'||tool==='eraser'||tool==='smudge'}
 function pointerDown(e){
+  if(e.target?.closest('button,input,select,a,[contenteditable=true],.floating-tools'))return;
   if(e.pointerType==='touch'){
     e.preventDefault();
-    if(state.penActive)return;
+    if(state.penActive||nativeFingers)return;
     state.activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
     if(state.activePointers.size===2)rebaseTouchGesture();
     return;
   }
-  if(e.target?.closest('button,input,select,a,[contenteditable=true]'))return;
   if(!['pen','mouse'].includes(e.pointerType)||e.button>0)return;
   if(e.pointerType==='mouse'&&state.penActive)return;
   if(nativeStylusDown(e)){e.preventDefault();return;}
   e.preventDefault();
   if(state.drawing)settleActiveStroke();
   state.penActive=e.pointerType==='pen';state.strokeStartTime=e.timeStamp;
-  state.activePointers.clear();state.pinch=null;
+  resetCanvasTouches();
   try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
   const p=point(e),layer=state.layers[state.selected],ctx=layer.canvas.getContext('2d');
   // Some devices report zero pressure at contact and only supply positive values on movement.
@@ -414,7 +427,13 @@ function pointerMove(e){
      colorPointerId===null&&!outsidePen.has(e.pointerId)&&$('#canvasStack').contains(e.target)){
     pointerDown(e);return;
   }
-  if(e.pointerType==='touch'){e.preventDefault();if(state.penActive)return;let t=state.activePointers.get(e.pointerId);if(t){t.x=e.clientX;t.y=e.clientY;const pinch=state.pinch;if(pinch&&pinch.ids.every(id=>state.activePointers.has(id))){let mid=touchMid(pinch.ids),ratio=touchDist(pinch.ids)/pinch.dist,zoom=Math.max(.2,Math.min(4,pinch.zoom*ratio)),actualRatio=zoom/pinch.zoom;state.zoom=zoom;state.pan={x:pinch.pan.x+mid.x-pinch.mid.x+(1-actualRatio)*(pinch.mid.x-pinch.stageCenter.x-pinch.pan.x),y:pinch.pan.y+mid.y-pinch.mid.y+(1-actualRatio)*(pinch.mid.y-pinch.stageCenter.y-pinch.pan.y)};applyView()}}return}if(!state.drawing||e.pointerId!==state.drawPointerId||e.timeStamp<state.strokeStartTime)return;
+  if(e.pointerType==='touch'){
+    const finger=state.activePointers.get(e.pointerId);
+    if(!finger||nativeFingers||state.penActive)return;
+    if(e.cancelable)e.preventDefault();
+    finger.x=e.clientX;finger.y=e.clientY;updateTouchGesture();return;
+  }
+  if(!state.drawing||e.pointerId!==state.drawPointerId||e.timeStamp<state.strokeStartTime)return;
   if(isInkTool()){
     // A hover after a missing up must end the previous stroke, not extend it.
     if(state.penActive&&e.buttons===0&&e.pressure===0){
@@ -439,7 +458,7 @@ function pointerUp(e){
   if(!e.stylusFallback&&e.pointerType==='pen'&&lastNativeContact?.id===e.pointerId&&e.timeStamp>=lastNativeContact.time)lastNativeContact.ended=true;
   if(e.type==='pointerup'||e.type==='pointercancel')outsidePen.delete(e.pointerId);
   if(e.pointerType==='touch'){
-    if(state.activePointers.delete(e.pointerId))rebaseTouchGesture();
+    if(!nativeFingers&&state.activePointers.delete(e.pointerId))rebaseTouchGesture();
     return;
   }
   if(!state.drawing||e.pointerId!==state.drawPointerId||e.timeStamp<state.strokeStartTime)return;
@@ -486,8 +505,108 @@ function lostCanvasCapture(e){
   // Keep the contact alive until its up/cancel, hover, or a fresh down arrives.
   if(isInkTool())flushStrokePoints();
 }
-function touchDist(ids){let points=(ids||[...state.activePointers.keys()].slice(0,2)).map(id=>state.activePointers.get(id));return points.length>1?Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y):1}function touchMid(ids){let points=(ids||[...state.activePointers.keys()].slice(0,2)).map(id=>state.activePointers.get(id));return{x:(points[0].x+points[1].x)/2,y:(points[0].y+points[1].y)/2}}function rebaseTouchGesture(){if(state.penActive){state.pinch=null;return}let ids=[...state.activePointers.keys()].slice(0,2);if(ids.length<2){state.pinch=null;return}let stage=$('#stage').getBoundingClientRect(),mid=touchMid(ids);state.pinch={ids,dist:Math.max(1,touchDist(ids)),zoom:state.zoom,mid,pan:{...state.pan},stageCenter:{x:stage.left+stage.width/2,y:stage.top+stage.height/2}}}
-function newCanvas(w=1600,h=1100,name='未命名作品'){clearLiquify();roundStroke=null;smudgeStroke=null;clearTimeout(state.strokeRefreshTimer);state.drawing=false;state.drawPointerId=null;state.penActive=false;state.activePointers.clear();state.pinch=null;state.pendingStrokePoints=[];state.layers=[];state.multiSelected=[];state.collapsedGroups=new Set();state.w=w;state.h=h;state.name=name;let bg=mkLayer('纸张','background');bg.canvas.getContext('2d').fillStyle='#fff';bg.canvas.getContext('2d').fillRect(0,0,w,h);state.layers.push(bg);state.layers.push(mkLayer('图层 1'));state.selected=1;resetHistory();state.zoom=1;state.pan={x:0,y:0};state.timelapseGeneration++;state.timelapseFrames=[];state.timelapseForcePending=false;state.lastTimelapseFrame=0;renderLayers();syncLayerControls();captureTimelapseFrame(true)}
+// On touch browsers use the whole contact list for each frame. Pointer-only
+// devices use the same geometry, never both event streams for a single pinch.
+let nativeFingers=false;
+function resetCanvasTouches(){
+  nativeFingers=false;state.activePointers.clear();state.pinch=null;
+}
+function fingerPair(ids){
+  const a=state.activePointers.get(ids[0]),b=state.activePointers.get(ids[1]);
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,dist:Math.hypot(a.x-b.x,a.y-b.y)};
+}
+function rebaseTouchGesture(){
+  state.pinch=null;
+  if(state.penActive||state.activePointers.size<2)return;
+  const ids=[...state.activePointers.keys()].slice(0,2),mid=fingerPair(ids);
+  if(mid.dist<6)return;
+  const rect=$('#stage').getBoundingClientRect();
+  state.pinch={ids,zoom:state.zoom,mid,
+    anchorX:mid.x-rect.left-rect.width/2-state.pan.x,
+    anchorY:mid.y-rect.top-rect.height/2-state.pan.y,pan:{...state.pan}};
+}
+function updateTouchGesture(){
+  const start=state.pinch;
+  if(!start||!start.ids.every(id=>state.activePointers.has(id))){rebaseTouchGesture();return}
+  const mid=fingerPair(start.ids);
+  state.zoom=Math.max(.2,Math.min(4,start.zoom*mid.dist/start.mid.dist));
+  const ratio=state.zoom/start.zoom;
+  // Keep the same document point under the midpoint, including at zoom limits.
+  state.pan={x:start.pan.x+mid.x-start.mid.x+(1-ratio)*start.anchorX,
+             y:start.pan.y+mid.y-start.mid.y+(1-ratio)*start.anchorY};
+  applyView();
+}
+function initCanvasTouches(){
+  const stage=$('#stage');
+  function fingers(e){
+    if(!e.touches)return;
+    if(state.penActive){if(e.cancelable&&!e.target.closest('button,.floating-tools'))e.preventDefault();return}
+    if(!nativeFingers&&e.type!=='touchstart')return;
+    const points=new Map();
+    for(const t of e.touches){
+      if(t.touchType==='stylus'||!stage.contains(t.target)||t.target.closest?.('button,input,select,a,.floating-tools'))continue;
+      points.set(t.identifier,{x:t.clientX,y:t.clientY});
+    }
+    if(!nativeFingers&&!points.size)return;
+    if(e.cancelable)e.preventDefault();
+    if(!points.size){resetCanvasTouches();return}
+    if(!nativeFingers)state.pinch=null;
+    nativeFingers=true;state.activePointers=points;
+    updateTouchGesture();
+  }
+  for(const type of ['touchstart','touchmove','touchend','touchcancel'])stage.addEventListener(type,fingers,{passive:false});
+  for(const type of ['gesturestart','gesturechange','gestureend'])stage.addEventListener(type,e=>e.preventDefault(),{passive:false});
+  window.addEventListener('blur',resetCanvasTouches);
+  document.addEventListener('visibilitychange',resetCanvasTouches);
+  function resizeView(){applyView();rebaseTouchGesture()}
+  window.addEventListener('resize',resizeView);
+  if(window.ResizeObserver)new ResizeObserver(resizeView).observe(stage);
+}
+function initPhoneControls(){
+  const toolbar=$('.tool-options'),panel=$('#settingsPanel'),files=$('#phoneFile'),options=$('#phoneOptions');
+  const zoom=$('.zoom-tools'),floating=$('.floating-tools'),hint=$('.stage-hint');
+  const widePhone=matchMedia('(min-width:550px)');
+  function popup(button,open){
+    button.setAttribute('aria-expanded',String(open));
+    button.parentElement.classList.toggle('expanded',open);
+  }
+  function closeMenus(){popup(files,false);popup(options,false)}
+  function setSheet(tab){
+    closeMenus();panel.classList.toggle('open',!!tab);
+    $('.sheet-backdrop').classList.toggle('shown',!!tab);
+    panel.dataset.sheet=tab||'';panel.scrollTop=0;
+    for(const button of $$('[data-sheet]'))button.setAttribute('aria-pressed',String(button.dataset.sheet===tab));
+  }
+  for(const button of $$('[data-sheet]'))button.onclick=()=>setSheet(button.dataset.sheet);
+  $('#closeSheet').onclick=$('.sheet-backdrop').onclick=()=>setSheet(null);
+  for(const button of [files,options])button.onclick=()=>{
+    const open=button.getAttribute('aria-expanded')!=='true';closeMenus();popup(button,open);
+  };
+  $('#fileActions').addEventListener('click',closeMenus);
+  document.addEventListener('pointerdown',e=>{
+    if(!compactLayout.matches)return;
+    if(!e.target.closest('.menu'))popup(files,false);
+    if(!e.target.closest('.phone-more,#phoneOptions'))popup(options,false);
+  },true);
+  function layout(){
+    setSheet(null);
+    if(compactLayout.matches){
+      floating.prepend(hint,zoom);
+      if(widePhone.matches)$('.top-actions').before(floating);
+      else $('.left-rail').after(floating);
+    }else{
+      toolbar.append(zoom);$('#stage').append(hint,floating);
+    }
+    applyView();rebaseTouchGesture();
+  }
+  for(const query of [compactLayout,widePhone]){
+    if(query.addEventListener)query.addEventListener('change',layout);
+    else query.addListener(layout);
+  }
+  layout();
+}
+
+function newCanvas(w=1600,h=1100,name='未命名作品'){clearLiquify();roundStroke=null;smudgeStroke=null;clearTimeout(state.strokeRefreshTimer);state.drawing=false;state.drawPointerId=null;state.penActive=false;resetCanvasTouches();state.pendingStrokePoints=[];state.layers=[];state.multiSelected=[];state.collapsedGroups=new Set();state.w=w;state.h=h;state.name=name;let bg=mkLayer('纸张','background');bg.canvas.getContext('2d').fillStyle='#fff';bg.canvas.getContext('2d').fillRect(0,0,w,h);state.layers.push(bg);state.layers.push(mkLayer('图层 1'));state.selected=1;resetHistory();state.zoom=1;state.pan={x:0,y:0};state.timelapseGeneration++;state.timelapseFrames=[];state.timelapseForcePending=false;state.lastTimelapseFrame=0;renderLayers();syncLayerControls();captureTimelapseFrame(true)}
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
 function saveProject(){settleActiveStroke();let payload={format:'MOYU',version:2,width:state.w,height:state.h,name:state.name,layers:state.layers.map(projectLayerData)};download(new Blob([JSON.stringify(payload)],{type:'application/json'}),state.name+'.moyu');toast('工程文件已保存')}
 function exportImage(type,dialog){
@@ -548,5 +667,5 @@ function init(){
   };
   initBrushes();
   $('#showCursor').onchange=e=>{state.showCursor=e.target.checked;updateCanvasCursor();try{localStorage.setItem('sai-mini-show-cursor',String(state.showCursor))}catch{}};
-  $('#colorSquare').addEventListener('pointerdown',startColorPick);window.addEventListener('pointermove',moveColorPick,{passive:false});window.addEventListener('pointerup',endColorPick);window.addEventListener('pointercancel',endColorPick);$('#colorSquare').addEventListener('lostpointercapture',endColorPick);$('#hueRange').oninput=e=>{state.hue=+e.target.value;setColor()};$('#sizeRange').oninput=e=>syncSize(e.target.value);$('#panelSizeRange').oninput=e=>syncSize(e.target.value);$('#smoothRange').oninput=e=>syncSmooth(e.target.value);$('#panelSmoothRange').oninput=e=>syncSmooth(e.target.value);$('#opacityRange').oninput=e=>{state.opacity=e.target.value/100;$('#opacityValue').textContent=e.target.value+'%';rememberToolSettings()};$('#blurRange').oninput=e=>{let v=+e.target.value;$('#blurValue').textContent=v+' px';state.layers[state.selected].canvas.style.filter=v?`blur(${v}px)`:'';refreshClippingMasks(true)};$('#blurRange').onchange=e=>{let v=+e.target.value,l=state.layers[state.selected],c=l.canvas;if(!v){c.style.filter='';return}snapshot();let temp=document.createElement('canvas');temp.width=state.w;temp.height=state.h;let x=temp.getContext('2d');x.filter=`blur(${v}px)`;x.drawImage(c,0,0);c.getContext('2d').clearRect(0,0,state.w,state.h);c.getContext('2d').drawImage(temp,0,0);c.style.filter='';renderLayerList()};initLayerBlend();$$('.tool[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));$('#symmetryBtn').onclick=()=>{state.symmetry=!state.symmetry;$('#symmetryBtn').classList.toggle('on',state.symmetry);$('#symmetryGuide').classList.toggle('on',state.symmetry)};window.addEventListener('pointerdown',trackPenOrigin,true);initStylusFallback();$('#stage').addEventListener('pointerdown',pointerDown);window.addEventListener('pointermove',pointerMove);window.addEventListener('pointerup',pointerUp);window.addEventListener('pointercancel',pointerUp);$('#stage').addEventListener('lostpointercapture',lostCanvasCapture);$('#stage').addEventListener('wheel',e=>{e.preventDefault();state.zoom=Math.max(.2,Math.min(4,state.zoom*(e.deltaY<0?1.08:.92)));applyView()},{passive:false});document.addEventListener('keydown',handleUndoShortcut);$$('[data-action="undo"]').forEach(b=>b.onclick=undo);$$('[data-action="redo"]').forEach(b=>b.onclick=redo);$$('[data-action="new"]').forEach(b=>b.onclick=()=>$('#newDialog').showModal());$$('[data-action="open"]').forEach(b=>b.onclick=()=>$('#fileInput').click());$$('[data-action="save"]').forEach(b=>b.onclick=()=>$('#saveDialog').showModal());$('#saveLayeredProject').onclick=()=>{saveProject();$('#saveDialog').close()};$$('[data-action="export"]').forEach(b=>b.onclick=()=>$('#exportDialog').showModal());$('#timelapseOpen').onclick=openTimelapse;$('#timelapseExport').onclick=exportTimelapse;$('#fileInput').onchange=e=>[...e.target.files].forEach(importFile);$('#brushImport').onclick=()=>$('#brushInput').click();$('#brushInput').onchange=async e=>{const files=[...e.target.files];e.target.value='';for(const file of files)await importBrushFile(file)};$('#createCanvas').onclick=()=>{let w=+$('#widthInput').value,h=+$('#heightInput').value;if(w>=64&&h>=64){newCanvas(w,h,$('#docNameInput').value||'未命名作品');toast('画布已创建')}};$$('.presets button').forEach(b=>b.onclick=()=>{let [w,h]=b.dataset.size.split(',');$('#widthInput').value=w;$('#heightInput').value=h});$$('[data-export]').forEach(b=>b.onclick=()=>exportImage(b.dataset.export,b.closest('dialog')));$('#addLayer').onclick=()=>{snapshot();state.layers.push(mkLayer(`图层 ${state.layers.length}`));state.selected=state.layers.length-1;renderLayers();syncLayerControls()};$('#addGroup').onclick=createLayerGroup;window.addEventListener('pointermove',handleLayerListPointerMove);window.addEventListener('pointerup',finishLayerListGesture);window.addEventListener('pointercancel',finishLayerListGesture);$('#duplicateLayer').onclick=()=>{let src=state.layers[state.selected];snapshot();let l=mkLayer(src.name+' 副本');Object.assign(l,{visible:src.visible,opacity:src.opacity,blend:src.blend,clip:src.clip,alpha:src.alpha,reference:src.reference,groupId:src.groupId,groupName:src.groupName});l.canvas.getContext('2d').drawImage(src.canvas,0,0);if(src.content)l.content=src.content;state.layers.splice(state.selected+1,0,l);state.selected++;renderLayers()};$('#deleteLayer').onclick=()=>{if(state.layers.length<=1)return toast('至少保留一个图层');snapshot();state.layers.splice(state.selected,1);state.selected=Math.max(0,state.selected-1);renderLayers();syncLayerControls()};[['alphaLock','alpha'],['referenceToggle','reference']].forEach(([id,k])=>$('#'+id).onclick=()=>{let l=state.layers[state.selected];l[k]=!l[k];syncLayerControls();renderLayerList()});$('#clippingToggle').onclick=toggleLayerClipping;$('#randomColor').onclick=()=>{state.hue=Math.random()*360;state.sat=.8;state.val=.9;$('#hueRange').value=state.hue;setColor()};$('#swapColor').onclick=()=>toast('背景色切换：当前为单色绘画模式');$$('[data-action="zoom-in"]').forEach(b=>b.onclick=()=>{state.zoom=Math.min(4,state.zoom*1.15);applyView()});$$('[data-action="zoom-out"]').forEach(b=>b.onclick=()=>{state.zoom=Math.max(.2,state.zoom/1.15);applyView()});$$('[data-action="fit"]').forEach(b=>b.onclick=()=>{state.zoom=1;state.pan={x:0,y:0};applyView()});$$('[data-action="help"]').forEach(b=>b.onclick=()=>toast('使用触控笔绘画；双指缩放平移。工程保存在本机。'));$$('[data-action="panel"]').forEach(b=>b.onclick=()=>$('.right-panel').classList.toggle('open'));window.addEventListener('resize',applyView)}
+  $('#colorSquare').addEventListener('pointerdown',startColorPick);window.addEventListener('pointermove',moveColorPick,{passive:false});window.addEventListener('pointerup',endColorPick);window.addEventListener('pointercancel',endColorPick);$('#colorSquare').addEventListener('lostpointercapture',endColorPick);$('#hueRange').oninput=e=>{state.hue=+e.target.value;setColor()};$('#sizeRange').oninput=e=>syncSize(e.target.value);$('#panelSizeRange').oninput=e=>syncSize(e.target.value);$('#smoothRange').oninput=e=>syncSmooth(e.target.value);$('#panelSmoothRange').oninput=e=>syncSmooth(e.target.value);$('#opacityRange').oninput=e=>{state.opacity=e.target.value/100;$('#opacityValue').textContent=e.target.value+'%';rememberToolSettings()};$('#blurRange').oninput=e=>{let v=+e.target.value;$('#blurValue').textContent=v+' px';state.layers[state.selected].canvas.style.filter=v?`blur(${v}px)`:'';refreshClippingMasks(true)};$('#blurRange').onchange=e=>{let v=+e.target.value,l=state.layers[state.selected],c=l.canvas;if(!v){c.style.filter='';return}snapshot();let temp=document.createElement('canvas');temp.width=state.w;temp.height=state.h;let x=temp.getContext('2d');x.filter=`blur(${v}px)`;x.drawImage(c,0,0);c.getContext('2d').clearRect(0,0,state.w,state.h);c.getContext('2d').drawImage(temp,0,0);c.style.filter='';renderLayerList()};initLayerBlend();$$('.tool[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));$('#symmetryBtn').onclick=()=>{state.symmetry=!state.symmetry;$('#symmetryBtn').classList.toggle('on',state.symmetry);$('#symmetryGuide').classList.toggle('on',state.symmetry)};window.addEventListener('pointerdown',trackPenOrigin,true);initStylusFallback();$('#stage').addEventListener('pointerdown',pointerDown);window.addEventListener('pointermove',pointerMove);window.addEventListener('pointerup',pointerUp);window.addEventListener('pointercancel',pointerUp);$('#stage').addEventListener('lostpointercapture',lostCanvasCapture);$('#stage').addEventListener('wheel',e=>{e.preventDefault();state.zoom=Math.max(.2,Math.min(4,state.zoom*(e.deltaY<0?1.08:.92)));applyView()},{passive:false});document.addEventListener('keydown',handleUndoShortcut);$$('[data-action="undo"]').forEach(b=>b.onclick=undo);$$('[data-action="redo"]').forEach(b=>b.onclick=redo);$$('[data-action="new"]').forEach(b=>b.onclick=()=>$('#newDialog').showModal());$$('[data-action="open"]').forEach(b=>b.onclick=()=>$('#fileInput').click());$$('[data-action="save"]').forEach(b=>b.onclick=()=>$('#saveDialog').showModal());$('#saveLayeredProject').onclick=()=>{saveProject();$('#saveDialog').close()};$$('[data-action="export"]').forEach(b=>b.onclick=()=>$('#exportDialog').showModal());$('#timelapseOpen').onclick=openTimelapse;$('#timelapseExport').onclick=exportTimelapse;$('#fileInput').onchange=e=>[...e.target.files].forEach(importFile);$('#brushImport').onclick=()=>$('#brushInput').click();$('#brushInput').onchange=async e=>{const files=[...e.target.files];e.target.value='';for(const file of files)await importBrushFile(file)};$('#createCanvas').onclick=()=>{let w=+$('#widthInput').value,h=+$('#heightInput').value;if(w>=64&&h>=64){newCanvas(w,h,$('#docNameInput').value||'未命名作品');toast('画布已创建')}};$$('.presets button').forEach(b=>b.onclick=()=>{let [w,h]=b.dataset.size.split(',');$('#widthInput').value=w;$('#heightInput').value=h});$$('[data-export]').forEach(b=>b.onclick=()=>exportImage(b.dataset.export,b.closest('dialog')));$('#addLayer').onclick=()=>{snapshot();state.layers.push(mkLayer(`图层 ${state.layers.length}`));state.selected=state.layers.length-1;renderLayers();syncLayerControls()};$('#addGroup').onclick=createLayerGroup;window.addEventListener('pointermove',handleLayerListPointerMove);window.addEventListener('pointerup',finishLayerListGesture);window.addEventListener('pointercancel',finishLayerListGesture);$('#duplicateLayer').onclick=()=>{let src=state.layers[state.selected];snapshot();let l=mkLayer(src.name+' 副本');Object.assign(l,{visible:src.visible,opacity:src.opacity,blend:src.blend,clip:src.clip,alpha:src.alpha,reference:src.reference,groupId:src.groupId,groupName:src.groupName});l.canvas.getContext('2d').drawImage(src.canvas,0,0);if(src.content)l.content=src.content;state.layers.splice(state.selected+1,0,l);state.selected++;renderLayers()};$('#deleteLayer').onclick=()=>{if(state.layers.length<=1)return toast('至少保留一个图层');snapshot();state.layers.splice(state.selected,1);state.selected=Math.max(0,state.selected-1);renderLayers();syncLayerControls()};[['alphaLock','alpha'],['referenceToggle','reference']].forEach(([id,k])=>$('#'+id).onclick=()=>{let l=state.layers[state.selected];l[k]=!l[k];syncLayerControls();renderLayerList()});$('#clippingToggle').onclick=toggleLayerClipping;$('#randomColor').onclick=()=>{state.hue=Math.random()*360;state.sat=.8;state.val=.9;$('#hueRange').value=state.hue;setColor()};$('#swapColor').onclick=()=>toast('背景色切换：当前为单色绘画模式');$$('[data-action="zoom-in"]').forEach(b=>b.onclick=()=>{state.zoom=Math.min(4,state.zoom*1.15);applyView()});$$('[data-action="zoom-out"]').forEach(b=>b.onclick=()=>{state.zoom=Math.max(.2,state.zoom/1.15);applyView()});$$('[data-action="fit"]').forEach(b=>b.onclick=()=>{state.zoom=1;state.pan={x:0,y:0};applyView()});$$('[data-action="help"]').forEach(b=>b.onclick=()=>toast(compactLayout.matches?'用触控笔绘画，双指缩放或平移。滑动工具栏查看更多工具，点「文件」保存工程。':'使用触控笔绘画；双指缩放平移。工程保存在本机。'));initPhoneControls();initCanvasTouches();}
 init();
